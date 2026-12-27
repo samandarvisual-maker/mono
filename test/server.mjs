@@ -65,6 +65,17 @@ const [g1] = await Promise.all([room({ op: 'again', code }, A), room({ op: 'agai
 assert.equal(g1.status, 'lobby'); assert.equal(g1.host, true); assert.deepEqual(g1.state.players.map((p) => p.bot).sort(), [false, true]);
 assert.equal((await me({}, A)).room, code);
 await room({ op: 'join', code }, B); assert.equal((await poll({ code, v: -1 }, B)).state.players.length, 3);
+// voqea vaqtida botlar kutadi
+{
+  const v0 = await room({ op: 'create', x: 0 }, C), cc = v0.code; await room({ op: 'bot', code: cc }, C); await room({ op: 'start', code: cc }, C);
+  let held = 0;
+  for (let k = 0; k < 900 && !held; k++) {
+    clock += 2000; let w = await poll({ code: cc, v: -1 }, C); if (w.status !== 'play') break;
+    const i = actor(w.state); if (i === w.me) w = await act({ code: cc, a: botMove(w.state, i) }, C);
+    if (w.state.log.at(-1).t === 'turn' && w.state.log.at(-2)?.t === 'event') { const rr = await R.load(cc); assert(rr.at >= clock + 10000 && w.left > 60000, 'voqea kutilmadi'); held = 1; }
+  }
+  assert(held, 'voqea chiqmadi'); await room({ op: 'leave', code: cc }, C);
+}
 // uzilib ketgan odam va eslatma
 v = await room({ op: 'create', x: 0 }, A); const c2 = v.code; await room({ op: 'join', code: c2 }, B);
 sent.length = 0; await room({ op: 'start', code: c2 }, A); // Vali birinchi chiqsa, eslatma shu yerda ketadi

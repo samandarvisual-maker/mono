@@ -17,7 +17,7 @@ const PIECES = ['Choynak', 'Do\'ppi', 'Anor', 'Non', 'Qovun', 'Varrak'];
 const EMOTES = ['😂', '😎', '😱', '😭', '👏', '🔥', '🙏', '🤝'];
 const ICON = { luck: 'luck', chest: 'chest', tax: 'tax', start: 'start', jail: 'jail', rest: 'rest', gojail: 'gojail' };
 const LIMITS = [[20, '20 aylana'], [30, '30 aylana'], [0, 'Oxirigacha']];
-const RULES = ['Zar tashlab yuring. Startdan o\'tsangiz, 200 tanga olasiz.', 'Bo\'sh shaharga tushsangiz, sotib oling. Olmasangiz, auksionga chiqadi.', 'Birovning mulkiga tushsangiz, ijara to\'laysiz.', 'Bir rangdagi hamma shahar sizniki bo\'lsa, ijara ikki baravar bo\'ladi va uy qurasiz: 4 ta uy, keyin saroy.', 'Juft tushsa, yana yurasiz. Ketma-ket uch marta juft tushsa, zindonga ketasiz.', 'Zindondan 50 tanga, ozodlik qog\'ozi yoki juft zar bilan chiqasiz.', 'Pul yetmasa, uylarni yarim narxda soting yoki mulkni garovga qo\'ying.', 'Navbatingizda boshqalar bilan mulk ayirboshlang.', 'Oxirida qolgan odam yutadi. Aylana cheklangan bo\'lsa, eng boy odam yutadi.'];
+const RULES = ['Zar tashlab yuring. Startdan o\'tsangiz, 200 tanga olasiz.', 'Bo\'sh shaharga tushsangiz, sotib oling. Olmasangiz, auksionga chiqadi.', 'Birovning mulkiga tushsangiz, ijara to\'laysiz.', 'Bir rangdagi hamma shahar sizniki bo\'lsa, ijara ikki baravar bo\'ladi va uy qurasiz: 4 ta uy, keyin saroy.', 'Juft tushsa, yana yurasiz. Ketma-ket uch marta juft tushsa, zindonga ketasiz.', 'Zindondan 50 tanga, ozodlik qog\'ozi yoki juft zar bilan chiqasiz.', 'Pul yetmasa, uylarni yarim narxda soting yoki mulkni garovga qo\'ying.', 'Navbatingizda boshqalar bilan mulk ayirboshlang.', '3, 5, 7, 10, 13, 15... aylanalarda voqea bo\'ladi: kimdir yutadi, kimdir zarar ko\'radi.', 'Pul kerak bo\'lsa, bankdan yoki o\'yinchidan foizga qarz oling. Har navbatda foiz qo\'shiladi.', 'Oxirida qolgan odam yutadi. Aylana cheklangan bo\'lsa, eng boy odam yutadi.'];
 
 // --- Telegram
 const tg = window.Telegram?.WebApp?.initData ? window.Telegram.WebApp : null;
@@ -74,7 +74,7 @@ const mine = () => { const i = actorIdx(); return i >= 0 && !busy && (mode === '
 const myIdx = () => (mode === 'online' ? room.me : !S.players[S.cur].bot ? S.cur : S.players.findIndex((p) => !p.bot && !p.out));
 
 function show(name) {
-  screen = name; closeSheet();
+  screen = name; closeSheet(); endEvent?.();
   safe(() => (name === 'home' ? tg?.BackButton.hide() : tg?.BackButton.show()));
   safe(() => (name === 'game' ? tg?.enableClosingConfirmation() : tg?.disableClosingConfirmation()));
   ({ home, setup, lobby: lobbyView, game: gameView })[name]();
@@ -154,13 +154,13 @@ function drawCells() {
   CELLS.forEach((c, i) => {
     const e = $('#c' + i), o = S.own[i], lv = S.lv[i];
     const small = c.price ? (o >= 0 ? E.rentAt(S, i) : c.price) : c.amt || '';
-    const key = `${o}|${lv}|${S.mort[i]}|${small}`;
+    const boost = S.mods[i]?.k, key = `${o}|${lv}|${S.mort[i]}|${small}|${boost}`;
     if (e.dataset.key === key) return;
     e.dataset.key = key;
     e.classList.toggle('mort', !!S.mort[i]);
     e.style.cssText += `;--g:${c.price ? gcol(i) : 'none'};--bg:${o >= 0 ? `color-mix(in srgb,${col(o)} 24%,#fff)` : c.price ? '#fff' : '#fff3d9'};--o:${o >= 0 ? col(o) : 'none'}`;
     const img = c.g ? 'c' + i : c.icon || ICON[c.k];
-    e.innerHTML = `${img ? ico(img) : ''}<span>${esc(c.name)}</span>${small ? `<small>${small}</small>` : ''}${c.price ? `<u>${lv === 5 ? ico('pips', 'pal') : ico('house').repeat(lv)}</u>` : ''}${o >= 0 ? '<em></em>' : ''}`;
+    e.innerHTML = `${img ? ico(img) : ''}<span>${esc(c.name)}</span>${small ? `<small>${small}</small>` : ''}${c.price ? `<u>${lv === 5 ? ico('pips', 'pal') : ico('house').repeat(lv)}</u>` : ''}${o >= 0 ? '<em></em>' : ''}${boost ? `<q>×${boost}</q>` : ''}`;
     e.setAttribute('aria-label', `${c.name}${c.price ? `, ${o >= 0 ? `egasi ${nm(o)}, ijara` : 'narxi'} ${small}` : ''}`);
   });
 }
@@ -178,12 +178,13 @@ function drawMen() {
 }
 function drawPeople() {
   const n = actorIdx(), box = $('#people');
-  if (box.children.length !== S.players.length) box.innerHTML = S.players.map((p, i) => `<button data-do="person:${i}" style="--c:${col(i)}"><span class="fc">${portrait(p)}</span><span></span><span class="coin"></span></button>`).join('');
+  if (box.children.length !== S.players.length) box.innerHTML = S.players.map((p, i) => `<button data-do="person:${i}" style="--c:${col(i)}"><s hidden>qarz</s><span class="fc">${portrait(p)}</span><span></span><span class="coin"></span></button>`).join('');
   S.players.forEach((p, i) => {
     const b = box.children[i];
     b.className = `${i === n ? 'now' : ''} ${p.out ? 'out' : ''}`;
-    b.children[1].textContent = p.name + (p.away ? ' 💤' : '');
-    b.children[2].innerHTML = p.out ? 'bankrot' : money[i];
+    b.children[0].hidden = !S.loans.some((q) => q.from === i);
+    b.children[2].textContent = p.name + (p.away ? ' 💤' : '');
+    b.children[3].innerHTML = p.out ? 'bankrot' : money[i];
   });
   const cur = box.children[n];
   if (cur && box.scrollWidth > box.clientWidth) box.scrollTo({ left: cur.offsetLeft - 60, behavior: 'smooth' });
@@ -222,7 +223,7 @@ function paint() { // hammasini S bo'yicha chizadi
   if (S.phase === 'over' && !busy && sheet?.kind !== 'over') openSheet('over');
   else if (S.trade && mine() && sheet?.kind !== 'answer') openSheet('answer');
   else if (sheet?.kind === 'answer' && !S.trade) closeSheet();
-  else if (sheet && ['mine', 'answer', 'person'].includes(sheet.kind)) drawSheet();
+  else if (sheet && ['mine', 'answer', 'person', 'loan'].includes(sheet.kind)) drawSheet();
 }
 function dock() {
   const d = $('#dock'), i = actorIdx(), can = mine(), p = S.players[i], my = myIdx(), hot = mode === 'hot' && S.players.filter((q) => !q.bot).length > 1;
@@ -236,10 +237,10 @@ function dock() {
   else if (S.phase === 'roll') main = p.jail ? b('go', act('roll'), 'Juft tashlash') + b('gold', act(p.card ? 'card' : 'bail'), p.card ? 'Ozodlik qog\'ozi' : 'To\'lash 50', !p.card && p.cash < E.BAIL) : b('go', act('roll'), hot ? `${esc(p.name)}, zar tashlang` : 'Zar tashlash');
   else if (S.phase === 'buy') { const c = CELLS[p.pos]; main = b('go', act('buy'), `Sotib olish ${c.price}`, p.cash < c.price) + b('white', act('auction'), 'Auksion'); }
   else if (S.phase === 'auction') main = [10, 50, 100].map((k) => b('go', `bid:${S.auc.bid + k}`, `${S.auc.bid + k}`, p.cash < S.auc.bid + k)).join('') + b('white', act('pass'), 'Yo\'q');
-  else if (S.phase === 'debt') main = p.cash >= S.debt.amt ? b('go', act('pay'), `To'lash ${S.debt.amt}`) : b('gold', 'mine', 'Pul yig\'ish') + (E.raise(S, i) ? '' : b('go', act('bankrupt'), 'Taslim bo\'lish'));
+  else if (S.phase === 'debt') main = p.cash >= S.debt.amt ? b('go', act('pay'), `To'lash ${S.debt.amt}`) : b('gold', 'mine', 'Pul yig\'ish') + (E.bankLimit(S, i) ? b('white', 'loan', 'Qarz olish') : '') + (E.raise(S, i) || E.bankLimit(S, i) ? '' : b('go', act('bankrupt'), 'Taslim bo\'lish'));
   else main = b('go', act('end'), 'Navbatni berish');
-  const turn = can && !S.trade && i === S.cur && ['roll', 'end'].includes(S.phase);
-  d.innerHTML = `<div class="main">${main}</div><div class="sub"><button data-do="mine" ${my < 0 || S.players[my].out ? 'disabled' : ''}>Mulklarim</button><button data-do="trade" ${turn && S.trades < E.TRADES_PER_TURN ? '' : 'disabled'}>Savdo</button>${mode === 'online' ? '<button data-do="emotes">Reaksiya</button>' : ''}<button data-do="menu">Menyu</button></div>`;
+  const turn = can && !S.trade && i === S.cur && ['roll', 'end', 'buy', 'debt'].includes(S.phase);
+  d.innerHTML = `<div class="main">${main}</div><div class="sub"><button data-do="mine" ${my < 0 || S.players[my].out ? 'disabled' : ''}>Mulklarim</button><button data-do="trade" ${turn && S.trades < E.TRADES_PER_TURN ? '' : 'disabled'}>Savdo</button><button data-do="loan" ${my < 0 || S.players[my].out ? 'disabled' : ''}>Qarz</button>${mode === 'online' ? '<button class="sq" data-do="emotes" aria-label="Reaksiya">😀</button>' : ''}<button class="sq" data-do="menu" aria-label="Menyu">☰</button></div>`;
 }
 
 // --- Hodisalarni ketma-ket ko'rsatish
@@ -264,7 +265,7 @@ async function playEvent(e, my) {
     case 'move': await walk(e.p, at[e.p], e.to, e.dir, my); if (e.pass) { say(`${n}: Start bonusi 200`); beep('bonus'); setMoney(e.c); } await pace(200); break;
     case 'jail': say(`${n} zindonga tushdi`); beep('jail'); haptic('bad'); at[e.p] = E.JAIL; drawMen(); await pace(1000); break;
     case 'free': say(`${n} zindondan chiqdi`); setMoney(e.c); beep('deal'); await pace(600); break;
-    case 'pay': say(e.to >= 0 ? `${n} → ${nm(e.to)}: ${e.amt} ijara` : `${n}: ${e.amt} ${{ tax: 'soliq', bail: 'zindon to\'lovi' }[e.why] || 'to\'lov'}`); setMoney(e.c); beep(e.to >= 0 && !me ? 'coin' : 'lose'); if (me) haptic('heavy'); await pace(900); break;
+    case 'pay': say(e.why === 'loan' ? `${n}: ${e.amt} tanga qarzini qaytardi` : e.to >= 0 ? `${n} → ${nm(e.to)}: ${e.amt} ijara` : `${n}: ${e.amt} ${{ tax: 'soliq', bail: 'zindon to\'lovi' }[e.why] || 'to\'lov'}`); setMoney(e.c); beep(e.to >= 0 && !me ? 'coin' : 'lose'); if (me) haptic('heavy'); await pace(900); break;
     case 'card': { const k = (e.deck === 'luck' ? E.LUCK : E.CHEST)[e.k]; say(`${n}: ${e.deck === 'luck' ? 'Omad' : 'Xazina'}`); beep('card'); setPop(`<div class="luckcard ${e.deck}">${ico(e.deck)}<span>${esc(k.x)}</span>${k.cash ? coin(k.cash) : ''}</div>`); await pace(me ? 2100 : 1700); setMoney(e.c); await pace(300); break; }
     case 'buy': say(`${n}: ${c} sotib olindi`); S.own[e.pos] = e.p; drawCells(); setMoney(e.c); beep('buy'); haptic('light'); await pace(700); break;
     case 'build': say(`${c}: ${e.lv === 5 ? 'saroy' : `${e.lv}-uy`} qurildi`); setMoney(e.c); drawCells(); beep('build'); await pace(me ? 150 : 500); break;
@@ -276,13 +277,41 @@ async function playEvent(e, my) {
     case 'bid': say(`${n}: ${e.amt} tanga`); beep('bid'); await pace(me ? 150 : 450); break;
     case 'pass': say(`${n}: menga kerakmas`); beep('pass'); await pace(me ? 100 : 350); break;
     case 'won': say(e.p >= 0 ? `${c} ${e.amt} tangaga ketdi: ${n}` : `${c} sotilmadi`); setMoney(e.c); drawCells(); beep(e.p >= 0 ? 'buy' : 'pass'); await pace(1000); break;
-    case 'offer': say(`${n} → ${nm(e.to)}: savdo taklifi`); beep('card'); await pace(700); break;
+    case 'event': await showEvent(e, my); break;
+    case 'loan': say(e.to < 0 ? `${n} bankdan ${e.amt} tanga qarz oldi` : `${nm(e.to)} → ${n}: ${e.amt} tanga qarz`); setMoney(e.c); beep('coin'); await pace(900); break;
+    case 'counter': say(`${n}: qarshi taklif bor`); beep('card'); await pace(700); break;
+    case 'offer': say(e.loan ? `${n} → ${nm(e.to)}: ${e.loan} tanga qarz so'rayapti` : `${n} → ${nm(e.to)}: savdo taklifi`); beep('card'); await pace(700); break;
     case 'deal': say(`${n} va ${nm(e.to)} kelishdi`); setMoney(e.c); drawCells(); beep('deal'); await pace(900); break;
     case 'no': say(e.own ? `${n} taklifni qaytarib oldi` : `${n} rad etdi`); beep('pass'); await pace(700); break;
     case 'emote': setPop(`<div><div class="luckcard"><span class="bigemo">${EMOTES[e.e] || '👋'}</span><span>${esc(n)}</span></div></div>`); beep('emote'); await wait(1100); setPop(''); break;
     case 'out': say(e.to >= 0 ? `${n} bankrot. Hamma narsasi ${nm(e.to)} qo'liga o'tdi` : `${n} o'yindan chiqdi`); setMoney(e.c); drawCells(); drawMen(); beep('out'); await pace(1600); break;
     case 'over': say(`${n} yutdi!`); await pace(500); break;
   }
+}
+// Aylana voqeasi: karta sekin ochiladi, matn so'zma-so'z chiqadi, keyin yashil tablo
+let endEvent = null;
+async function showEvent(e, my) {
+  const v = E.EVENTS[e.k], box = $('#event'), sum = (i) => (e.d[i] || 0);
+  const rows = S.players.map((p, i) => [p, i, sum(i)]).filter(([p, , d]) => !p.out || d).sort((a, b) => Math.sign(b[2]) - Math.sign(a[2]) || Math.abs(b[2]) - Math.abs(a[2]));
+  const led = [...rows.map(([p, , d]) => `<li class="${d > 0 ? 'up' : d < 0 ? 'down' : 'zero'}"><span class="fc">${portrait(p, false)}</span><b>${esc(p.name)}</b><i>${d > 0 ? '▲ +' : d < 0 ? '▼ −' : ''}${Math.abs(d)}</i></li>`),
+    ...e.m.map(([p, k, t]) => `<li class="up m"><span class="fc">${ico(CELLS[p].icon || 'c' + p)}</span><b>${esc(CELLS[p].name)}</b><i>ijara ×${k}, ${t} aylana</i></li>`),
+    ...(e.owe || []).filter(([, d]) => d).map(([i, d]) => `<li class="${d < 0 ? 'up' : 'down'}"><span class="fc">${portrait(S.players[i], false)}</span><b>${esc(nm(i))}</b><i>qarzi ${d > 0 ? '+' : '−'}${Math.abs(d)}</i></li>`)];
+  const words = v.x.split(' '), slow = set.fast ? .6 : 1, read = 1.9 * slow, board = read + words.length * .15 * slow + .5;
+  setPop(''); say(`${v.h}!`); wakeAudio(); others = false; beep('event'); haptic('heavy');
+  box.style.setProperty('--sp', slow); box.style.setProperty('--tb', `${board}s`);
+  box.innerHTML = `<div class="film"><p class="when">${S.round}-aylana voqeasi</p><div class="flip"><div class="front"><img src="img/ev_${v.i}.webp?v=${V}" alt=""><h2>${esc(v.h)}</h2></div><div class="back"><img src="img/luck.webp?v=${V}" alt=""></div></div>
+    <p class="tell" aria-label="${esc(v.x)}">${words.map((w, k) => `<span aria-hidden="true" style="animation-delay:${(read + k * .15 * slow).toFixed(2)}s">${esc(w)}</span>`).join(' ')}</p>
+    <ul class="led">${led.map((l, k) => l.replace('<li', `<li style="animation-delay:${(board + .3 + k * .16).toFixed(2)}s"`)).join('')}</ul><button class="gold big">Davom etish</button></div>`;
+  box.classList.remove('all'); box.hidden = false;
+  const ring = setTimeout(() => { beep(rows.some(([, , d]) => d > 0) || e.m.length ? 'up' : 'down'); setMoney(e.c); }, (board + .3) * 1000);
+  const total = Math.max(9000, (board + .3 + led.length * .16 + 3.2) * 1000);
+  await new Promise((ok) => {
+    const t = setTimeout(ok, mode === 'online' ? Math.min(total, 11500) : total * 1.5);
+    endEvent = () => { clearTimeout(t); ok(); };
+    box.onclick = (c) => { if (c.target.closest('button') || box.classList.contains('all')) endEvent(); else box.classList.add('all'); }; // birinchi bosish: hammasini ko'rsat, ikkinchisi: yop
+  });
+  clearTimeout(ring); endEvent = null; box.hidden = true; box.innerHTML = '';
+  if (my === gen) { setMoney(e.c); drawCells(); await pace(250); }
 }
 async function present(my) {
   busy = true; dock();
@@ -310,7 +339,7 @@ async function run() {
 }
 const saveGame = () => store.set('game', S.phase === 'over' ? null : { ...S, mode });
 function startLocal(s, m) {
-  S = s; mode = m; room = null; shown = S.n > 1 ? S.n : 0; line = `Navbat: ${nm(S.cur)}`; face = S.dice; busy = false; pop = '\0';
+  S = E.upgrade(s); mode = m; room = null; shown = S.n > 1 ? S.n : 0; line = `Navbat: ${nm(S.cur)}`; face = S.dice; busy = false; pop = '\0';
   show('game'); saveGame(); run();
 }
 
@@ -324,7 +353,7 @@ function take(v) { // serverdan yangi ko'rinish
   if (v.me < 0 && v.status === 'lobby' && was === 'lobby') { toast('Xona egasi sizni chiqardi'); closeRoom(); return; }
   room = v; endAt = Date.now() + v.left; span = Math.max(1, v.left);
   if (v.status === 'lobby') { if (was !== 'lobby') { gen++; S = null; user.room = v.code; show('lobby'); } else if (screen === 'lobby') lobbyView(); return; }
-  S = v.state;
+  S = E.upgrade(v.state);
   if (was === 'lobby' || screen !== 'game') { shown = was === 'lobby' ? 0 : S.n; line = `Navbat: ${nm(S.cur)}`; face = S.dice; pop = '\0'; at = S.players.map((p) => (was === 'lobby' ? 0 : p.pos)); show('game'); }
   if (v.status === 'over' && user) user.room = '';
   onlinePlay();
@@ -393,15 +422,34 @@ function closeSheet() { sheet = null; $('#shade').hidden = true; document.queryS
 const head = (t, x = true) => `<div class="head"><h2>${t}</h2>${x ? '<button data-do="close" aria-label="Yopish">×</button>' : ''}</div>`;
 const propsOf = (i) => CELLS.flatMap((c, p) => (S.own[p] === i ? [p] : []));
 const status = (p) => (S.mort[p] ? 'garovda' : `ijara ${CELLS[p].k === 'util' ? (E.fullSet(S, S.own[p], p) ? 'zar × 10' : 'zar × 4') : E.rentAt(S, p)}${S.lv[p] === 5 ? ', saroy' : S.lv[p] ? `, ${S.lv[p]} uy` : ''}`);
-const pickList = (who, side) => { const l = propsOf(who).filter((p) => E.canTrade(S, who, p)); return l.length ? `<div class="pick">${l.map((p) => `<button style="--g:${gcol(p)}" class="${draft[side].has(p) ? 'on' : ''}" data-do="pick:${side}:${p}" aria-pressed="${draft[side].has(p)}">${esc(CELLS[p].name)} ${CELLS[p].price}${S.mort[p] ? ' (garov)' : ''}</button>`).join('')}</div>` : '<p class="note">Ayirboshlaydigan mulk yo\'q</p>'; };
-const names = (l) => l.map((p) => `<div class="prop" style="--g:${gcol(p)}"><i></i><div><b>${esc(CELLS[p].name)}</b><small>narxi ${CELLS[p].price}${S.mort[p] ? ', garovda' : ''}</small></div><span></span></div>`).join('');
+const cellIco = (p) => ico(CELLS[p].icon || 'c' + p);
+// Shu savdodan keyin rang to'ladimi
+const fills = (p, who, moving) => !!CELLS[p].g && E.kin(p).every((q) => q === p || (moving.includes(q) ? moving.includes(p) && (S.own[q] === S.own[p] || S.own[q] === who) : S.own[q] === who));
+const propCard = (p, who, moving, extra = '') => `<div class="pcard" style="--g:${gcol(p)}" ${extra}>${cellIco(p)}<span><b>${esc(CELLS[p].name)}</b><small>${S.mort[p] ? 'garovda' : CELLS[p].price}</small></span>${fills(p, who, moving) ? '<em>★ rang</em>' : ''}</div>`;
+function tradeCol(who, side, cash, card) {
+  const l = propsOf(who).filter((p) => E.canTrade(S, who, p)), other = side === 'give' ? draft.to : draft.me, max = Math.floor(S.players[who].cash / 10) * 10, chosen = [...draft.give, ...draft.get];
+  return `${l.map((p) => propCard(p, other, [...new Set([...chosen, p])], `role="button" tabindex="0" data-do="pick:${side}:${p}" aria-pressed="${draft[side].has(p)}"`)).join('') || '<p class="note">Mulk yo\'q</p>'}
+  ${S.players[who].card ? `<div class="pcard" role="button" tabindex="0" data-do="card:${card}" aria-pressed="${!!draft[card]}"><span><b>Ozodlik qog'ozi</b></span></div>` : ''}
+  <label for="${cash}">Pul: <b class="num" id="${cash}v">${draft[cash]}</b></label><input type="range" id="${cash}" min="0" max="${max}" step="10" value="${draft[cash]}"><div class="chips tight"><button data-do="cash:${cash}:-50">−50</button><button data-do="cash:${cash}:50">+50</button></div>`;
+}
+// Savdo tarozisi: kimga foydali
+function meter(t, me) {
+  if (!t.give.length && !t.get.length && !t.gk && !t.rk) return '<div class="meter" id="meter"><p>Kamida bitta mulk tanlang</p></div>';
+  const foe = me === t.from ? t.to : t.from, a = E.dealFor(S, t, me), b = E.dealFor(S, t, foe), rate = ({ score, size }) => Math.max(-1, Math.min(1, score / Math.max(1, size) * 2));
+  const bar = (n, x) => `<div class="mrow"><span>${n}</span><i><u class="${x < 0 ? 'neg' : ''}" style="width:${Math.abs(x) * 50}%;${x < 0 ? 'right' : 'left'}:50%"></u></i></div>`;
+  const q = b.score / Math.max(1, b.size), bot = S.players[foe].bot && t.to === foe, mood = bot ? (q >= .03 ? `${esc(nm(foe))} rozi bo'lsa kerak 😀` : q > -.35 ? `${esc(nm(foe))} ko'proq so'raydi 🤔` : `${esc(nm(foe))} ko'nmaydi 😤`) : a.score > 0 && b.score > 0 ? 'Ikkalangizga ham foydali' : a.score >= 0 ? 'Sizga foydaliroq' : 'Sizga zarar tomoni ko\'proq';
+  return `<div class="meter" id="meter">${bar('Sizga', rate(a))}${bar(esc(nm(foe)), rate(b))}<p>${mood}</p></div>`;
+}
+const terms = () => ({ give: [...draft.give], get: [...draft.get], gc: draft.gc, rc: draft.rc, gk: draft.gk, rk: draft.rk });
+const loanDraft = { bank: 200, amt: 100, pct: 5, turns: 5, to: -1 };
+const bankNote = (a) => { const f = Math.ceil(a * E.BANK_PCT / 100); return `Darrov ${a + f} tanga qarz bo'ladi, har navbatingizda yana +${f}. ${E.BANK_TURNS} navbat ichida qaytarasiz, ko'pi bilan ${a + f * (E.BANK_TURNS + 1)}.`; };
 
 const SHEETS = {
   menu: () => `${head('Menyu')}<button data-do="sound">Ovoz: ${['o\'chiq', 'past', 'baland'][set.sound]}</button><button data-do="fast">Tezlik: ${set.fast ? 'tez' : 'oddiy'}</button><button data-do="rules">Qoidalar</button>${mode === 'online' ? '' : '<button data-do="pause">Bosh ekranga chiqish (o\'yin saqlanadi)</button>'}<button class="go" data-do="quitAsk">${mode === 'online' ? 'Taslim bo\'lib chiqish' : 'O\'yinni tugatish'}</button>`,
   quit: () => `${head('Aniqmi?')}<p>${mode === 'online' ? 'Hamma mulkingiz bankka qaytadi va o\'yin sizsiz davom etadi.' : 'Bu o\'yin o\'chadi, qaytarib bo\'lmaydi.'}</p><button class="go big" data-do="quit">Ha, chiqaman</button><button class="big" data-do="close">O'ynayman</button>`,
   rules: () => `${head('Qoidalar')}<ol class="rules">${RULES.map((r) => `<li>${r}</li>`).join('')}</ol>`,
-  deed: (i) => `${head(esc(CELLS[i].name))}<div style="display:grid;justify-items:center">${deed(i)}</div><p class="note">${S.own[i] >= 0 ? `Egasi: ${esc(nm(S.own[i]))}${S.mort[i] ? ', garovda' : ''}` : 'Hali hech kimniki emas'}</p>`,
-  person: (i) => { const p = S.players[i], l = propsOf(i); return `${head(esc(p.name))}<p>Puli ${coin(p.cash)} &nbsp; Jami boyligi ${coin(E.worth(S, i))}${p.card ? ` &nbsp; Ozodlik qog'ozi: ${p.card}` : ''}</p><div>${l.length ? l.map((x) => `<div class="prop" style="--g:${gcol(x)}"><i></i><div><b>${esc(CELLS[x].name)}</b><small>${status(x)}</small></div><span></span></div>`).join('') : '<p class="note">Hali mulki yo\'q</p>'}</div>`; },
+  deed: (i) => `${head(esc(CELLS[i].name))}<div style="display:grid;justify-items:center">${deed(i)}</div><p class="note">${S.own[i] >= 0 ? `Egasi: ${esc(nm(S.own[i]))}${S.mort[i] ? ', garovda' : ''}` : 'Hali hech kimniki emas'}</p>${S.mods[i] ? `<p><b>Voqea sababli ijara ×${S.mods[i].k}</b>, ${S.mods[i].until}-aylana oxirigacha</p>` : ''}${mine() && !S.trade && S.cur === E.actor(S) && ['roll', 'end', 'buy', 'debt'].includes(S.phase) && S.trades < E.TRADES_PER_TURN && S.own[i] >= 0 && S.own[i] !== S.cur && E.canTrade(S, S.own[i], i) ? `<button class="go big" data-do="want:${i}">Sotib olishni taklif qilish</button>` : ''}`,
+  person: (i) => { const p = S.players[i], l = propsOf(i); return `${head(esc(p.name))}<p>Puli ${coin(p.cash)} &nbsp; Jami boyligi ${coin(E.worth(S, i))}${p.card ? ` &nbsp; Ozodlik qog'ozi: ${p.card}` : ''}</p>${S.loans.filter((q) => q.from === i).map((q) => `<p>Qarzi: <b>${q.owe}</b> (${q.to < 0 ? 'bank' : esc(nm(q.to))}), ${q.left} navbat qoldi</p>`).join('')}<div>${l.length ? l.map((x) => `<div class="prop" style="--g:${gcol(x)}"><i></i><div><b>${esc(CELLS[x].name)}</b><small>${status(x)}</small></div><span></span></div>`).join('') : '<p class="note">Hali mulki yo\'q</p>'}</div>`; },
   mine: () => {
     const i = myIdx(), l = propsOf(i), can = mine() && i === E.actor(S) && !S.trade && S.phase !== 'auction', debt = S.phase === 'debt' && i === S.cur;
     return `${head('Mulklarim')}<p>Puli ${coin(S.players[i].cash)}${debt ? ` &nbsp; Qarz ${coin(S.debt.amt)}` : ''}</p>${debt && S.players[i].cash >= S.debt.amt ? `<button class="go big" data-do="act:pay">To'lash ${S.debt.amt}</button>` : ''}<div>${l.length ? l.map((p) => {
@@ -414,13 +462,36 @@ const SHEETS = {
     }).join('') : '<p class="note">Hali mulkingiz yo\'q. Bo\'sh shaharga tushsangiz, sotib oling.</p>'}</div>${l.length && !can ? '<p class="note">Qurish va garov o\'z navbatingizda ochiladi.</p>' : ''}`;
   },
   trade: () => {
-    const i = S.cur, others = E.alive(S).filter((j) => j !== i), j = draft.to, a = S.players[i], b = S.players[j];
-    return `${head('Savdo')}<div class="chips">${others.map((k) => `<button class="${k === j ? 'on' : ''}" data-do="tradeTo:${k}">${esc(nm(k))}</button>`).join('')}</div>
-    <div class="side"><h3>Siz berasiz</h3>${pickList(i, 'give')}<label for="gc">Pul: <b id="gcv">${draft.gc}</b> tanga</label><input type="range" id="gc" min="0" max="${Math.floor(a.cash / 10) * 10}" step="10" value="${draft.gc}"></div>
-    <div class="side"><h3>${esc(b.name)} beradi</h3>${pickList(j, 'get')}<label for="rc">Pul: <b id="rcv">${draft.rc}</b> tanga</label><input type="range" id="rc" min="0" max="${Math.floor(b.cash / 10) * 10}" step="10" value="${draft.rc}"></div>
-    <button class="go big" data-do="offer">Taklif qilish</button>`;
+    const i = draft.me, j = draft.to, others = E.alive(S).filter((k) => k !== i), t = { ...terms(), from: i, to: j }, tips = draft.back ? [] : E.ideas(S, i, 4);
+    return `${head(draft.back ? 'Qarshi taklif' : 'Savdo')}${draft.back ? '' : `<div class="faces">${others.map((k) => `<button class="${k === j ? 'on' : ''}" data-do="tradeTo:${k}"><span class="fc">${portrait(S.players[k], false)}</span>${esc(nm(k))}</button>`).join('')}</div>`}
+    ${tips.length ? `<h3>Tayyor takliflar</h3><div class="tips">${tips.map((x, k) => `<button data-do="tip:${k}" style="--g:${gcol(x.get[0])}">${cellIco(x.get[0])}<span><b>${esc(CELLS[x.get[0]].name)}</b><small>${esc(nm(x.to))}ga: ${[...x.give.map((p) => esc(CELLS[p].name)), ...(x.gc ? [`${x.gc} tanga`] : [])].join(' + ')}</small></span></button>`).join('')}</div>` : ''}
+    <div class="deal"><div class="side"><h3>Siz berasiz</h3>${tradeCol(i, 'give', 'gc', 'gk')}</div><div class="side"><h3>${esc(nm(j))} beradi</h3>${tradeCol(j, 'get', 'rc', 'rk')}</div></div>
+    <div class="foot">${meter(t, i)}<button class="go big" data-do="offer">${draft.back ? 'Qarshi taklif yuborish' : 'Taklif qilish'}</button></div>`;
   },
-  answer: () => { const t = S.trade; if (!t) return ''; return `${head('Savdo taklifi', false)}<p><b>${esc(nm(t.to))}</b>, sizga <b>${esc(nm(t.from))}</b> taklif qilyapti:</p><div class="side"><h3>Siz olasiz</h3>${names(t.give)}${t.gc ? coin(t.gc) : ''}</div><div class="side"><h3>Siz berasiz</h3>${names(t.get)}${t.rc ? coin(t.rc) : ''}</div><button class="go big" data-do="act:accept">Roziman</button><button class="big" data-do="act:decline">Yo'q, rahmat</button>`; },
+  loan: () => {
+    const i = myIdx(), p = S.players[i], can = mine() && i === E.actor(S) && !S.trade && ['roll', 'end', 'buy', 'debt'].includes(S.phase), max = E.bankLimit(S, i), friends = E.alive(S).filter((k) => k !== i);
+    const mineL = S.loans.filter((q) => q.from === i), gave = S.loans.filter((q) => q.to === i), l = loanDraft;
+    l.bank = Math.min(Math.max(50, l.bank), max || 50); if (!friends.includes(l.to)) l.to = friends[0];
+    const top = Math.max(50, Math.min(1000, Math.floor((S.players[l.to]?.cash || 50) / 50) * 50)); l.amt = Math.min(l.amt, top);
+    const late = (a, pct, t) => a + Math.ceil(a * pct / 100) * (t + 1);
+    return `${head('Qarz')}<p>Puli ${coin(p.cash)}</p>
+    ${mineL.map((q) => `<div class="prop" style="--g:var(--red)"><i></i><div><b>${q.to < 0 ? 'Bankka' : esc(nm(q.to))}${q.to < 0 ? '' : 'ga'} ${q.owe} tanga</b><small>har navbatda +${q.pct}%, ${q.left} navbat qoldi</small></div><div><button class="gold" data-do="act:repay:${q.to}" ${can && ['roll', 'end'].includes(S.phase) && p.cash >= q.owe ? '' : 'disabled'}>Qaytarish</button></div></div>`).join('')}
+    ${gave.map((q) => `<div class="prop" style="--g:#12813f"><i></i><div><b>${esc(nm(q.from))} sizga ${q.owe} qarz</b><small>${q.left} navbatdan keyin qaytaradi</small></div><span></span></div>`).join('')}
+    <div class="side"><h3>Bankdan</h3>${max ? `<label for="lb"><b class="num" id="lbv">${l.bank}</b> tanga</label><input type="range" id="lb" min="50" max="${max}" step="50" value="${l.bank}"><p class="note" id="lbn">${bankNote(l.bank)}</p><button class="go" data-do="borrow" ${can ? '' : 'disabled'}>Bankdan olish</button>` : `<p class="note">${mineL.some((q) => q.to < 0) ? 'Avval eski qarzni qaytaring, keyin bank yana beradi.' : 'Mulkingiz kam, bank hozircha qarz bermaydi.'}</p>`}</div>
+    ${friends.length ? `<div class="side"><h3>O'yinchidan</h3><div class="faces">${friends.map((k) => `<button class="${k === l.to ? 'on' : ''}" data-do="lender:${k}"><span class="fc">${portrait(S.players[k], false)}</span>${esc(nm(k))}</button>`).join('')}</div>
+      <label for="la"><b class="num" id="lav">${l.amt}</b> tanga</label><input type="range" id="la" min="50" max="${top}" step="50" value="${l.amt}">
+      <div class="chips">${E.LOAN_PCTS.map((x) => `<button class="${x === l.pct ? 'on' : ''}" data-do="pct:${x}">${x ? `+${x}%` : 'Foizsiz'}</button>`).join('')}</div><div class="chips">${E.LOAN_TURNS.map((x) => `<button class="${x === l.turns ? 'on' : ''}" data-do="turns:${x}">${x} navbat</button>`).join('')}</div>
+      <p class="note">Muddat oxirida ko'pi bilan ${late(l.amt, l.pct, l.turns)} tanga qaytarasiz.</p><button class="go" data-do="askLoan" ${can && S.trades < E.TRADES_PER_TURN && !mineL.some((q) => q.to >= 0) ? '' : 'disabled'}>Qarz so'rash</button></div>` : ''}
+    ${can ? '' : '<p class="note">Qarz olish va qaytarish o\'z navbatingizda ochiladi.</p>'}`;
+  },
+  answer: () => {
+    const t = S.trade; if (!t) return '';
+    if (t.loan) { const { amt, pct, turns } = t.loan; return `${head('Qarz so\'rayapti', false)}<div class="ask"><span class="fc">${portrait(S.players[t.from])}</span><p><b>${esc(nm(t.from))}</b> sizdan <b>${amt} tanga</b> qarz so'rayapti.</p></div><div class="side"><p>Foiz: <b>${pct ? `har navbatda +${pct}%` : 'foizsiz'}</b></p><p>Muddat: <b>${turns} navbat</b></p><p>Qaytadi: <b>${amt + Math.ceil(amt * pct / 100) * (turns + 1)} tangagacha</b></p><p class="note">Boyligi ${Math.round(E.worth(S, t.from))} tanga. Bankrot bo'lsa, qarz kuyadi.</p></div><button class="go big" data-do="act:accept">Beraman</button><button class="big" data-do="act:decline">Yo'q, uzr</button>`; }
+    const list = (l, c, k) => `${l.map((p) => propCard(p, l === t.give ? t.to : t.from, [...t.give, ...t.get])).join('')}${c ? `<p class="cash">${coin(c)}</p>` : ''}${k ? '<p class="cash">Ozodlik qog\'ozi</p>' : ''}`;
+    return `${head(t.n ? 'Qarshi taklif' : 'Savdo taklifi', false)}<div class="ask"><span class="fc">${portrait(S.players[t.from])}</span><p><b>${esc(nm(t.to))}</b>, <b>${esc(nm(t.from))}</b> ${t.n ? 'boshqacha taklif qildi' : 'savdo taklif qilyapti'}</p></div>
+    <div class="deal"><div class="side"><h3>Siz olasiz</h3>${list(t.give, t.gc, t.gk)}</div><div class="side"><h3>Siz berasiz</h3>${list(t.get, t.rc, t.rk)}</div></div>${meter(t, t.to)}
+    <button class="go big" data-do="act:accept">Roziman</button><div class="chips">${(t.n || 0) < E.COUNTERS ? '<button class="gold" data-do="counter">Qarshi taklif</button>' : ''}<button data-do="act:decline">Yo'q, rahmat</button></div>`;
+  },
   emotes: () => `${head('Reaksiya')}<div class="emos">${EMOTES.map((e, i) => `<button data-do="emote:${i}">${e}</button>`).join('')}</div>`,
   pieces: () => `${head('Donangizni tanlang')}<div class="chips">${PIECES.map((n, i) => { const o = room.state.players.find((p) => p.piece === i && !p.bot); return `<button data-do="takePiece:${i}" ${o ? 'disabled' : ''} style="display:grid;justify-items:center;flex:1 0 28%"><span style="width:52px">${ico('p' + i, 'pk')}</span>${n}</button>`; }).join('')}</div>`,
   over: () => `${head(`${esc(nm(S.winner))} yutdi!`, false)}<div>${S.rank.map((i, k) => `<div class="rank ${mode === 'online' && i === room?.me ? 'me' : ''}"><b>${k + 1}</b><span class="rf" style="background:${col(i)}">${portrait(S.players[i])}</span><span>${esc(nm(i))}</span>${S.players[i].out ? '<small>bankrot</small>' : coin(E.worth(S, i))}</div>`).join('')}</div><button class="go big" data-do="again">Yana o'ynash</button><button class="big" data-do="leaveOver">Bosh ekran</button>`,
@@ -434,7 +505,8 @@ function party() {
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   for (let k = 0; k < 44; k++) { const c = document.createElement('i'); c.className = 'conf'; c.style.cssText = `left:${Math.random() * 100}%;background:${['#d3273e', '#f5c62e', '#2fb4bd', '#fff', '#2c3ea3'][k % 5]};animation-duration:${2 + Math.random() * 2.5}s;animation-delay:${Math.random()}s`; document.body.append(c); setTimeout(() => c.remove(), 5600); }
 }
-const newDraft = (to) => ({ to, give: new Set(), get: new Set(), gc: 0, rc: 0 });
+const newDraft = (to, me = S.cur) => ({ to, me, give: new Set(), get: new Set(), gc: 0, rc: 0, gk: 0, rk: 0, back: false });
+const setDraft = (t, me, back = false) => { const f = t.from === me; draft = { to: f ? t.to : t.from, me, give: new Set(f ? t.give : t.get), get: new Set(f ? t.get : t.give), gc: f ? t.gc : t.rc, rc: f ? t.rc : t.gc, gk: f ? t.gk : t.rk, rk: f ? t.rk : t.gk, back }; };
 function leaveGame() { if (mode === 'online') DO.leaveRoom(); else { gen++; busy = false; S = null; store.set('game', null); show('home'); } }
 
 // --- Tugmalar
@@ -463,13 +535,21 @@ const DO = {
   async top() { if (!online) return openSheet('offline'); openSheet('top'); try { const d = await call('top'); if (sheet?.kind === 'top') openSheet('top', d); } catch (e) { toast(e.message); } },
   deed(i) { if (CELLS[i].price) openSheet('deed', +i); else toast({ luck: 'Omad: tasodifiy karta', chest: 'Xazina: tasodifiy karta', tax: `Soliq: ${CELLS[i].amt} tanga`, start: 'Start: har o\'tganda 200 tanga', jail: 'Zindon: shunchaki tushsangiz, mehmonsiz', rest: 'Choyxona: dam oling, hech narsa to\'lamaysiz', gojail: 'Bu yerga tushsangiz, zindonga ketasiz' }[CELLS[i].k]); },
   person: (i) => openSheet('person', +i),
-  act(t, pos) { if (['accept', 'decline', 'pay'].includes(t)) closeSheet(); haptic('light'); send(pos === undefined ? { t } : { t, pos: +pos }); },
+  act(t, pos) { if (['accept', 'decline', 'pay'].includes(t)) closeSheet(); haptic('light'); send(pos === undefined ? { t } : t === 'repay' ? { t, to: +pos } : { t, pos: +pos }); },
   bid: (n) => send({ t: 'bid', amt: +n }),
   emote(i) { closeSheet(); if (!busy) send({ t: 'emote', e: +i }); else toast('Yurish tugashini kuting'); },
   trade() { const j = E.alive(S).find((k) => k !== S.cur); draft = newDraft(j); openSheet('trade'); },
-  tradeTo(j) { const d = newDraft(+j); d.give = draft.give; d.gc = draft.gc; draft = d; drawSheet(); },
+  tradeTo(j) { const d = newDraft(+j); d.give = draft.give; d.gc = draft.gc; d.gk = draft.gk; draft = d; drawSheet(); },
+  tip(k) { setDraft(E.ideas(S, S.cur, 4)[k], S.cur); drawSheet(); },
+  card(k) { draft[k] = draft[k] ? 0 : 1; drawSheet(); },
+  cash(k, d) { const who = k === 'gc' ? draft.me : draft.to; draft[k] = Math.max(0, Math.min(Math.floor(S.players[who].cash / 10) * 10, draft[k] + +d)); drawSheet(); },
+  counter() { setDraft(S.trade, S.trade.to, true); openSheet('trade'); },
+  want(p) { const i = S.cur, to = S.own[p], t = { from: i, to, give: [], get: [+p], gc: 0, rc: 0, gk: 0, rk: 0 }, { score, size } = E.dealFor(S, t, to); t.gc = Math.max(0, Math.min(Math.floor(S.players[i].cash / 10) * 10, Math.ceil((size * .04 - score) / .96 / 10) * 10)); setDraft(t, i); openSheet('trade'); },
+  loan: () => openSheet('loan'), lender(k) { loanDraft.to = +k; drawSheet(); }, pct(x) { loanDraft.pct = +x; drawSheet(); }, turns(x) { loanDraft.turns = +x; drawSheet(); },
+  borrow() { closeSheet(); send({ t: 'borrow', amt: loanDraft.bank }); },
+  askLoan() { closeSheet(); send({ t: 'trade', to: loanDraft.to, loan: { amt: loanDraft.amt, pct: loanDraft.pct, turns: loanDraft.turns } }); },
   pick(side, p) { const s = draft[side]; if (!s.delete(+p)) s.add(+p); drawSheet(); },
-  offer() { const t = { t: 'trade', to: draft.to, give: [...draft.give], get: [...draft.get], gc: draft.gc, rc: draft.rc }, bad = E.badTrade(S, { ...t, from: S.cur }); if (bad) return toast(bad); closeSheet(); send(t); },
+  offer() { const t = { t: draft.back ? 'counter' : 'trade', to: draft.to, ...terms() }, bad = E.badTrade(S, { ...t, from: draft.me }); if (bad) return toast(bad); closeSheet(); send(t); },
   sound() { set.sound = (set.sound + 2) % 3; store.set('settings', set); drawSheet(); others = false; beep('turn'); }, fast() { set.fast = !set.fast; store.set('settings', set); drawSheet(); },
   pause() { gen++; busy = false; S = null; show('home'); }, quitAsk: () => openSheet('quit'),
   quit() { if (mode === 'online') DO.leaveRoom(); else leaveGame(); },
@@ -487,9 +567,12 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.dataset.name) seats[t.dataset.name].name = t.value;
-  if (t.id === 'gc' || t.id === 'rc') { draft[t.id] = +t.value; $(`#${t.id}v`).textContent = t.value; }
+  if (t.id === 'gc' || t.id === 'rc') { draft[t.id] = +t.value; $(`#${t.id}v`).textContent = t.value; $('#meter').outerHTML = meter({ ...terms(), from: draft.me, to: draft.to }, draft.me); }
+  if (t.id === 'lb') { loanDraft.bank = +t.value; $('#lbv').textContent = t.value; $('#lbn').textContent = bankNote(+t.value); }
+  if (t.id === 'la') { loanDraft.amt = +t.value; $('#lav').textContent = t.value; }
   if (t.id === 'codein') t.value = t.value.toUpperCase();
 });
+document.addEventListener('change', (e) => { if (e.target.id === 'la') drawSheet(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') goBack(); if (e.key === 'Enter' && e.target.id === 'codein') DO.joinCode(); });
 
 show('home');

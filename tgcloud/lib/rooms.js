@@ -1,11 +1,11 @@
 // Onlayn xonalar. Hamma yurish serverda tekshiriladi, telefon faqat ko'rsatadi.
 import { api, cache, kv, EndpointError } from 'sdk';
 import { db, sql } from 'sdk/db';
-import { newGame, act, actor, botMove, autoMove, GameError } from './engine.js';
+import { newGame, act, actor, botMove, autoMove, upgrade, GameError } from './engine.js';
 
 export const MAX = 6;
-const BOT_MS = 1900, SEEN_S = 25;
-const LIMIT_MS = { auction: 20000, trade: 40000, turn: 60000 };
+const BOT_MS = 1900, EVENT_MS = 11000, SEEN_S = 25;
+const LIMIT_MS = { auction: 20000, trade: 60000, turn: 60000 };
 const LIMITS = [0, 20, 30, 50];
 const BOTS = ['Zokir bot', 'Malika bot', 'Hoji bot', 'Nodira bot', 'Usta bot', 'Laylo bot'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -29,7 +29,8 @@ export async function load(code) {
   if (!/^[A-Z0-9]{5}$/.test(code || '')) refuse('Xona kodi 5 ta belgi bo\'ladi', 'NO_ROOM');
   const r = await db.get(sql`SELECT code, v, status, host, state, at, deadline FROM rooms WHERE code = ${code}`);
   if (!r) refuse('Bunday xona topilmadi', 'NO_ROOM');
-  return { ...r, state: JSON.parse(r.state) };
+  const state = JSON.parse(r.state);
+  return { ...r, state: r.status === 'lobby' ? state : upgrade(state) };
 }
 // Faqat hech kim oraga kirmagan bo'lsa yozadi
 async function save(r) {
@@ -53,6 +54,7 @@ function stamp(r, now = Date.now()) {
   const s = r.state;
   r.at = now;
   r.deadline = now + (s.trade ? LIMIT_MS.trade : LIMIT_MS[s.phase] || LIMIT_MS.turn);
+  if (s.hold) { s.hold = 0; r.at += EVENT_MS; r.deadline += EVENT_MS; } // voqea kartasi ko'rilguncha hamma kutadi
   if (s.phase === 'over') r.status = 'over';
 }
 // Bot yoki vaqti tugagan odam o'rniga bitta yurish

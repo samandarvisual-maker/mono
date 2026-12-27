@@ -1,8 +1,14 @@
 // Manapoliya o'yin mexanikasi. Sof funksiyalar: server ham, telefon ham shu faylni ishlatadi.
 // Holat (state) oddiy JSON. Uni faqat act() o'zgartiradi.
 
+import { EVENTS } from './events.js';
+
 export const CASH = 1500, BONUS = 200, BAIL = 50, JAIL = 10, GOJAIL = 26, SIZE = 32;
-export const TRADES_PER_TURN = 3, BID_STEP = 10;
+export const TRADES_PER_TURN = 3, COUNTERS = 4, BID_STEP = 10;
+export const BANK_PCT = 5, BANK_TURNS = 8, LOAN_PCTS = [0, 3, 5, 10];
+export const LOAN_TURNS = [3, 5, 8];
+export const eventRound = (r) => [3, 5, 7, 0].includes(r % 10);
+export { EVENTS };
 
 export const GROUPS = {
   A: { name: 'Orolbo\'yi', color: '#9a5b34', build: 50 },
@@ -86,9 +92,10 @@ export function rentAt(s, pos, sum = 7) {
   const o = s.own[pos], c = CELLS[pos];
   if (o < 0 || s.mort[pos]) return 0;
   const n = KIN[pos].filter((p) => s.own[p] === o).length;
-  if (c.k === 'hub') return 25 * 2 ** (n - 1);
-  if (c.k === 'util') return sum * (n > 1 ? 10 : 4);
-  return cityRent(pos, s.lv[pos]) * (!s.lv[pos] && fullSet(s, o, pos) ? 2 : 1);
+  const k = s.mods?.[pos]?.k || 1; // voqea sababli vaqtincha o'zgargan ijara
+  if (c.k === 'hub') return 25 * 2 ** (n - 1) * k;
+  if (c.k === 'util') return sum * (n > 1 ? 10 : 4) * k;
+  return cityRent(pos, s.lv[pos]) * (!s.lv[pos] && fullSet(s, o, pos) ? 2 : 1) * k;
 }
 export function worth(s, i) {
   let w = s.players[i].cash;
@@ -97,8 +104,11 @@ export function worth(s, i) {
     w += s.mort[p] ? c.price / 2 : c.price;
     if (s.lv[p]) w += s.lv[p] * buildCost(p);
   });
+  for (const q of s.loans || []) { if (q.from === i) w -= q.owe; if (q.to === i) w += q.owe; }
   return w;
 }
+// Eski saqlangan o'yinlarga yangi maydonlarni qo'shadi
+export function upgrade(s) { s.loans ??= []; s.mods ??= {}; s.used ??= []; return s; }
 
 export function newGame(players, opts = {}) {
   const s = {
@@ -109,7 +119,7 @@ export function newGame(players, opts = {}) {
     })),
     cur: 0, phase: 'roll', dice: [3, 4], dbl: 0, again: false, round: 1, trades: 0,
     own: CELLS.map(() => -1), lv: CELLS.map(() => 0), mort: CELLS.map(() => 0),
-    debt: null, auc: null, trade: null, log: [], n: 0, winner: -1, rank: [],
+    debt: null, auc: null, trade: null, log: [], n: 0, winner: -1, rank: [], loans: [], mods: {}, used: [],
   };
   ev(s, 'turn', { p: 0 });
   return s;
@@ -129,6 +139,8 @@ export function actor(s) {
   return s.cur;
 }
 
+let R = Math.random; // act() har safar o'zining tasodif manbasini qo'yadi
+
 function done(s) {
   s.debt = null;
   if (s.phase === 'over') return;
@@ -136,6 +148,7 @@ function done(s) {
   s.phase = s.again && !s.players[s.cur].jail ? 'roll' : 'end';
 }
 function next(s) {
+  const was = s.round;
   let i = s.cur;
   do {
     i = (i + 1) % s.players.length;
@@ -143,7 +156,66 @@ function next(s) {
   } while (s.players[i].out);
   if (s.opts.limit && s.round > s.opts.limit) return finish(s);
   Object.assign(s, { cur: i, phase: 'roll', dbl: 0, again: false, trades: 0, debt: null, auc: null });
+  if (s.round !== was) {
+    for (const p of Object.keys(s.mods)) if (s.mods[p].until < s.round) delete s.mods[p];
+    if (eventRound(s.round)) runEvent(s);
+  }
   ev(s, 'turn', { p: i });
+  for (const q of s.loans) if (q.from === i) { q.left--; q.owe += Math.ceil(q.base * q.pct / 100); }
+  collect(s);
+}
+
+// --- Voqealar
+function effect(s, e) {
+  const d = s.players.map(() => 0), live = alive(s), hit = new Set(), add = (i, a) => { d[i] += a; if (a) hit.add(i); };
+  const by = [...live].sort((a, b) => worth(s, b) - worth(s, a));
+  for (const x of e.do) {
+    if (x.c) for (const p of x.c) { const o = s.own[p]; if (o < 0 || s.mort[p]) continue; hit.add(o); if (x.a) d[o] += x.a; }
+    else if (x.all) live.forEach((i) => add(i, x.all));
+    else if (x.rich) add(by[0], x.rich);
+    else if (x.poor) add(by.at(-1), x.poor);
+    else if (x.h) s.lv.forEach((l, p) => { if (l) add(s.own[p], x.h * l); });
+    else if (x.per) s.own.forEach((o) => { if (o >= 0) add(o, x.per); });
+    else if (x.loan) s.loans.forEach((q) => { if (q.to < 0) hit.add(q.from); });
+    else if (x.free) live.forEach((i) => { if (s.players[i].jail) hit.add(i); });
+  }
+  return { d, hit: hit.size };
+}
+function runEvent(s) {
+  let pool = EVENTS.map((_, k) => k).filter((k) => !s.used.includes(k));
+  if (!pool.length) { s.used = []; pool = EVENTS.map((_, k) => k); }
+  const live = pool.filter((k) => effect(s, EVENTS[k]).hit), list = live.length ? live : pool; // imkon bo'lsa, kimgadir tegadigan voqea
+  const k = list[Math.floor(R() * list.length)], e = EVENTS[k], { d } = effect(s, e), m = [], owe = [];
+  s.used.push(k);
+  const got = d.map((a, i) => { const p = s.players[i], was = p.cash; p.cash = Math.max(0, was + a); return p.cash - was; });
+  for (const x of e.do) {
+    if (x.r) for (const p of x.c) { s.mods[p] = { k: x.r, until: s.round + x.t - 1 }; m.push([p, x.r, x.t]); }
+    if (x.loan) s.loans.forEach((q) => { if (q.to < 0) { const was = q.owe; q.owe = Math.round(was * x.loan); owe.push([q.from, q.owe - was]); } });
+    if (x.free) alive(s).forEach((i) => { s.players[i].jail = 0; });
+  }
+  s.hold = 1; // server botlarni kutdiradi, hamma o'qib olsin
+  ev(s, 'event', { p: -1, k, d: got, m, owe });
+}
+
+// --- Qarz: s.loans = [{from, to (-1 bank), base, owe, pct, left}]
+export function bankLimit(s, i) {
+  if (s.loans.some((q) => q.from === i && q.to < 0)) return 0;
+  const max = Math.min(800, Math.floor(worth(s, i) * 0.4 / 50) * 50);
+  return max >= 100 ? max : 0;
+}
+function lend(s, from, to, amt, pct, turns) {
+  s.players[from].cash += amt;
+  if (to >= 0) s.players[to].cash -= amt;
+  s.loans.push({ from, to, base: amt, owe: amt + Math.ceil(amt * pct / 100), pct, left: turns });
+  ev(s, 'loan', { p: from, to, amt, pct, turns });
+}
+function collect(s) { // muddati kelgan qarzlarni undiradi
+  for (;;) {
+    const q = s.loans.find((x) => x.from === s.cur && x.left <= 0);
+    if (!q) { s.phase = 'roll'; return; }
+    if (!charge(s, s.cur, q.owe, q.to, 'loan')) { s.debt.loan = 1; return; }
+    s.loans.splice(s.loans.indexOf(q), 1);
+  }
 }
 function finish(s) {
   const left = alive(s).sort((a, b) => worth(s, b) - worth(s, a));
@@ -249,10 +321,17 @@ export const canTrade = (s, i, pos) => s.own[pos] === i && !hasBuildings(s, pos)
 export function badTrade(s, t) {
   const a = s.players[t.from], b = s.players[t.to];
   if (!a || !b || t.from === t.to || a.out || b.out) return 'Savdo sherigi topilmadi';
+  if (t.loan) {
+    const { amt, pct, turns } = t.loan;
+    if (!Number.isInteger(amt) || amt < 50 || amt > 1000 || !LOAN_PCTS.includes(pct) || !LOAN_TURNS.includes(turns)) return 'Qarz shartlari noto\'g\'ri';
+    if (s.loans.some((q) => q.from === t.from && q.to >= 0)) return 'Avval boshqa o\'yinchidan olgan qarzingizni qaytaring';
+    return b.cash < amt ? `${b.name}da buncha pul yo'q` : null;
+  }
+  if (a.card < (t.gk || 0) || b.card < (t.rk || 0)) return 'Ozodlik qog\'ozi yo\'q';
   if (!t.give.every((p) => canTrade(s, t.from, p)) || !t.get.every((p) => canTrade(s, t.to, p))) return 'Bu mulkni sotib bo\'lmaydi';
   if (a.cash < t.gc || b.cash < t.rc) return 'Pul yetmaydi';
-  if (!(t.give.length || t.gc) || !(t.get.length || t.rc)) return 'Ikki tomon ham biror narsa berishi kerak';
-  if (!t.give.length && !t.get.length) return 'Kamida bitta mulk tanlang';
+  if (!(t.give.length || t.gc || t.gk) || !(t.get.length || t.rc || t.rk)) return 'Ikki tomon ham biror narsa berishi kerak';
+  if (!t.give.length && !t.get.length && !t.gk && !t.rk) return 'Kamida bitta mulk tanlang';
   return null;
 }
 
@@ -295,6 +374,7 @@ function bankrupt(s, i, to) {
   if (to >= 0) { s.players[to].cash += p.cash; s.players[to].card += p.card; }
   Object.assign(p, { cash: 0, card: 0, jail: 0, out: true });
   s.rank.unshift(i);
+  s.loans = s.loans.filter((q) => q.from !== i && !(q.to === i && q.from === to)).map((q) => (q.to === i ? { ...q, to } : q));
   if (s.trade && (s.trade.from === i || s.trade.to === i)) s.trade = null;
   ev(s, 'out', { p: i, to });
   if (alive(s).length === 1) return finish(s);
@@ -309,7 +389,11 @@ function bankrupt(s, i, to) {
 const int = (x) => (Number.isInteger(x) && x >= 0 ? x : no('Noto\'g\'ri son'));
 const cells = (x) => (Array.isArray(x) && x.length <= SIZE && x.every((p) => Number.isInteger(p) && CELLS[p]?.price) ? [...new Set(x)] : no('Noto\'g\'ri mulk'));
 
+const terms = (a) => ({ give: cells(a.give), get: cells(a.get), gc: int(a.gc), rc: int(a.rc), gk: a.gk ? 1 : 0, rk: a.rk ? 1 : 0 });
+
 export function act(s, i, a, rng = Math.random) {
+  R = rng;
+  upgrade(s);
   const p = s.players[i];
   if (!p) no('Siz bu o\'yinda emassiz');
   if (a.t === 'emote') { ev(s, 'emote', { p: i, e: int(a.e) }); return s; }
@@ -322,11 +406,22 @@ export function act(s, i, a, rng = Math.random) {
     if (a.t === 'cancel' && i === t.from) { s.trade = null; ev(s, 'no', { p: i, to: t.to, own: 1 }); return s; }
     if (i !== t.to) no('Savdo javobi kutilmoqda');
     if (a.t === 'decline') { s.trade = null; ev(s, 'no', { p: i, to: t.from }); return s; }
+    if (a.t === 'counter') {
+      if (t.loan) no('Qarzga faqat ha yoki yo\'q deyiladi');
+      if ((t.n || 0) >= COUNTERS) no('Yetarlicha savdolashdingiz, endi ha yoki yo\'q');
+      const c = { from: i, to: t.from, ...terms(a), n: (t.n || 0) + 1 }, wrong = badTrade(s, c);
+      if (wrong) no(wrong);
+      s.trade = c;
+      ev(s, 'counter', { p: i, to: t.from });
+      return s;
+    }
     if (a.t !== 'accept') no('Avval savdoga javob bering');
     const bad = badTrade(s, t);
     if (bad) no(bad);
     s.trade = null;
-    const from = s.players[t.from];
+    if (t.loan) { lend(s, t.from, i, t.loan.amt, t.loan.pct, t.loan.turns); return s; }
+    const from = s.players[t.from], k = (t.gk || 0) - (t.rk || 0);
+    p.card += k; from.card -= k;
     from.cash += t.rc - t.gc; p.cash += t.gc - t.rc;
     t.give.forEach((x) => { s.own[x] = t.to; });
     t.get.forEach((x) => { s.own[x] = t.from; });
@@ -399,12 +494,29 @@ export function act(s, i, a, rng = Math.random) {
     case 'mort': need('roll', 'end', 'buy', 'debt'); check(cantMort); p.cash += loan(pos); s.mort[pos] = 1; ev(s, 'mort', { p: i, pos }); break;
     case 'redeem': need('roll', 'end'); check(cantRedeem); p.cash -= redeem(pos); s.mort[pos] = 0; ev(s, 'redeem', { p: i, pos }); break;
     case 'trade': {
-      need('roll', 'end');
+      need('roll', 'end', 'buy', 'debt');
       if (s.trades >= TRADES_PER_TURN) no('Bu navbatda boshqa taklif berib bo\'lmaydi');
-      const t = { from: i, to: int(a.to), give: cells(a.give), get: cells(a.get), gc: int(a.gc), rc: int(a.rc) }, bad = badTrade(s, t);
+      const t = { from: i, to: int(a.to), ...(a.loan ? { ...terms({ give: [], get: [], gc: 0, rc: 0 }), loan: { amt: a.loan.amt, pct: a.loan.pct, turns: a.loan.turns } } : terms(a)), n: 0 }, bad = badTrade(s, t);
       if (bad) no(bad);
       s.trades++; s.trade = t;
-      ev(s, 'offer', { p: i, to: t.to });
+      ev(s, 'offer', { p: i, to: t.to, loan: t.loan ? t.loan.amt : 0 });
+      break;
+    }
+    case 'borrow': {
+      need('roll', 'end', 'buy', 'debt');
+      const amt = int(a.amt), max = bankLimit(s, i);
+      if (!max) no(s.loans.some((q) => q.from === i && q.to < 0) ? 'Avval bankdagi qarzingizni qaytaring' : 'Bank sizga hozir qarz bermaydi');
+      if (amt % 50 || amt < 50 || amt > max) no(`50 dan ${max} gacha so'rang`);
+      lend(s, i, -1, amt, BANK_PCT, BANK_TURNS);
+      break;
+    }
+    case 'repay': {
+      need('roll', 'end');
+      const k = s.loans.findIndex((q) => q.from === i && q.to === a.to);
+      if (k < 0) no('Bunday qarz yo\'q');
+      if (p.cash < s.loans[k].owe) no('Pul yetmaydi');
+      const [q] = s.loans.splice(k, 1);
+      charge(s, i, q.owe, q.to, 'loan');
       break;
     }
     case 'pay': {
@@ -413,7 +525,7 @@ export function act(s, i, a, rng = Math.random) {
       if (p.cash < d.amt) no('Pul hali yetmaydi');
       s.debt = null;
       charge(s, i, d.amt, d.to, d.why);
-      if (d.move) step(s, i, d.move, rng); else done(s);
+      if (d.loan) { s.loans.splice(s.loans.findIndex((q) => q.from === i && q.left <= 0), 1); collect(s); } else if (d.move) step(s, i, d.move, rng); else done(s);
       break;
     }
     case 'bankrupt': need('debt'); bankrupt(s, i, s.debt.to); break;
@@ -424,20 +536,41 @@ export function act(s, i, a, rng = Math.random) {
 }
 
 // --- Bot
-function value(s, i, pos) { // i uchun shu mulk qancha turadi (allaqachon uniki bo'lsa ham)
-  const c = CELLS[pos], mine = KIN[pos].filter((p) => p !== pos && s.own[p] === i).length, all = KIN[pos].length - 1;
-  const k = c.k === 'hub' ? 0.25 * mine : c.k === 'util' ? 0.2 * mine : mine === all ? 1.3 : 0.3 * mine;
+function value(s, i, pos, own = s.own) { // i uchun shu mulk qancha turadi
+  const c = CELLS[pos], kinN = KIN[pos];
+  let mine = 0;
+  for (const p of kinN) if (p !== pos && own[p] === i) mine++;
+  const k = c.k === 'hub' ? 0.25 * mine : c.k === 'util' ? 0.2 * mine : mine === kinN.length - 1 ? 1.3 : 0.3 * mine;
   return c.price * (1 + k) - (s.mort[pos] ? c.price * 0.55 : 0);
 }
+// Savdo me uchun qanchalik foydali: score musbat bo'lsa foyda, size savdo hajmi
+export function dealFor(s, t, me) {
+  const mine = me === t.from, foe = mine ? t.to : t.from, own = [...s.own], all = [...t.give, ...t.get];
+  t.give.forEach((x) => { own[x] = t.to; }); t.get.forEach((x) => { own[x] = t.from; });
+  const near = new Set(all.flatMap((x) => KIN[x]));
+  let score = (mine ? t.rc - t.gc : t.gc - t.rc) + 40 * ((t.gk || 0) - (t.rk || 0)) * (mine ? -1 : 1), size = t.gc + t.rc + 40 * ((t.gk || 0) + (t.rk || 0));
+  for (const p of near) {
+    if (own[p] === me) score += value(s, me, p, own);
+    if (s.own[p] === me) score -= value(s, me, p);
+    if (own[p] === foe && CELLS[p].g && KIN[p].every((q) => own[q] === foe) && !KIN[p].every((q) => s.own[q] === foe)) score -= CELLS[p].price * 0.35;
+  }
+  all.forEach((x) => { size += CELLS[x].price; });
+  return { score, size };
+}
 function goodDeal(s, t) {
-  const me = t.to;
-  let gain = t.gc, lose = t.rc;
-  t.give.forEach((x) => { gain += value(s, me, x); });
-  t.get.forEach((x) => {
-    lose += value(s, me, x);
-    if (CELLS[x].g && KIN[x].every((p) => p === x || s.own[p] === t.from || t.get.includes(p))) lose += CELLS[x].price * 0.7;
-  });
-  return gain >= lose * 1.05 && s.players[me].cash - t.rc + t.gc >= 60;
+  const me = t.to, p = s.players[me];
+  if (t.loan) return p.cash - t.loan.amt >= 350 && t.loan.pct >= 5 && worth(s, t.from) > 2.5 * t.loan.amt * (1 + t.loan.pct * t.loan.turns / 100);
+  const { score, size } = dealFor(s, t, me);
+  return score >= size * 0.03 && p.cash - t.rc + t.gc >= 60;
+}
+function reply(s) { // bot: ha, yo'q yoki "ozroq qo'shing"
+  const t = s.trade;
+  if (goodDeal(s, t)) return { t: 'accept' };
+  if (t.loan || (t.n || 0) >= 3) return { t: 'decline' };
+  const { score, size } = dealFor(s, t, t.to), want = Math.ceil((size * 0.05 - score) / 10) * 10 + 10;
+  if (want > size * 0.6 || want > 400) return { t: 'decline' };
+  const c = { give: t.get, get: t.give, gc: Math.max(0, t.rc - want), rc: t.gc + Math.max(0, want - t.rc), gk: t.rk, rk: t.gk };
+  return badTrade(s, { ...c, from: t.to, to: t.from }) ? { t: 'decline' } : { t: 'counter', ...c };
 }
 export function raise(s, i) {
   const mine = CELLS.flatMap((c, p) => (s.own[p] === i ? [p] : []));
@@ -447,32 +580,39 @@ export function raise(s, i) {
   if (house !== undefined) return { t: 'sell', pos: house };
   return loose.length ? { t: 'mort', pos: loose[0] } : null;
 }
-function settle(s, i) {
-  if (s.players[i].cash >= s.debt.amt) return { t: 'pay' };
-  return raise(s, i) || { t: 'bankrupt' };
+function settle(s, i, bank = true) {
+  const need = s.debt.amt - s.players[i].cash;
+  if (need <= 0) return { t: 'pay' };
+  const a = raise(s, i), amt = Math.ceil((need + 40) / 50) * 50;
+  if (bank && a?.t !== 'mort' && bankLimit(s, i) >= amt) return { t: 'borrow', amt };
+  return a || { t: 'bankrupt' };
 }
-function offer(s, i) {
-  const cash = s.players[i].cash;
-  for (const g of Object.keys(GROUPS)) {
-    const set = groupOf(g), miss = set.filter((p) => s.own[p] !== i);
-    if (miss.length !== 1 || s.own[miss[0]] < 0) continue;
-    const x = miss[0], to = s.own[x];
-    if (!canTrade(s, to, x)) continue;
-    const base = { t: 'trade', to, get: [x], rc: 0 };
-    const spare = CELLS.flatMap((c, p) => (canTrade(s, i, p) && !set.includes(p) && !fullSet(s, i, p) && !s.mort[p] ? [p] : []))
-      .sort((a, b) => value(s, to, b) / value(s, i, b) - value(s, to, a) / value(s, i, a));
-    for (const give of [spare.slice(0, 1), []]) {
-      for (let gc = 0; gc <= Math.min(cash - 120, CELLS[x].price * 1.9); gc += 20) {
-        const t = { ...base, from: i, give, gc };
-        if ((give.length || gc) && goodDeal(s, t)) return { ...base, give, gc };
-      }
+// i uchun foydali takliflar: rangni to'ldirish yoki unga yaqinlashish. Ekrandagi "Tayyor takliflar" ham shu.
+export function ideas(s, i, max = 3) {
+  const cash = s.players[i].cash, out = [];
+  const wish = CELLS.flatMap((c, x) => (c.price && s.own[x] >= 0 && s.own[x] !== i && canTrade(s, s.own[x], x) && KIN[x].some((p) => s.own[p] === i) ? [x] : []))
+    .map((x) => ({ x, left: KIN[x].filter((p) => s.own[p] !== i).length, city: !!CELLS[x].g })).sort((a, b) => b.city - a.city || a.left - b.left || CELLS[b.x].price - CELLS[a.x].price);
+  for (const { x } of wish) {
+    const to = s.own[x], base = { from: i, to, get: [x], rc: 0, gk: 0, rk: 0 };
+    const spare = CELLS.flatMap((c, p) => (canTrade(s, i, p) && !KIN[x].includes(p) && !fullSet(s, i, p) && !s.mort[p] ? [p] : []))
+      .sort((a, b) => value(s, to, b) / value(s, i, b) - value(s, to, a) / value(s, i, a)).slice(0, 2);
+    let found = null;
+    for (const give of [...spare.map((p) => [p]), []]) {
+      const t = { ...base, give, gc: 0 }, { score, size } = dealFor(s, t, to), gc = Math.max(0, Math.ceil((size * 0.04 - score) / 0.96 / 10) * 10);
+      if (!give.length && !gc) continue;
+      const u = { ...t, gc };
+      if (gc > cash - 100 || !goodDeal(s, u) || dealFor(s, u, i).score < 0) continue;
+      if (!found || gc < found.gc - 60) found = u;
     }
+    if (found) out.push(found);
+    if (out.length >= max) break;
   }
-  return null;
+  return out;
 }
 export function botMove(s, i, rng = Math.random) {
   const p = s.players[i], free = s.own.filter((o, x) => o < 0 && buyable(x)).length;
-  if (s.trade) return { t: goodDeal(s, s.trade) ? 'accept' : 'decline' };
+  upgrade(s);
+  if (s.trade) return reply(s);
   if (s.phase === 'auction') {
     const top = Math.min(p.cash - 60, value(s, i, s.auc.pos) * 0.95), min = s.auc.bid + BID_STEP;
     if (min > top) return { t: 'pass' };
@@ -482,13 +622,16 @@ export function botMove(s, i, rng = Math.random) {
   if (s.phase === 'debt') return settle(s, i);
   if (s.phase === 'buy') {
     const c = CELLS[p.pos], hot = value(s, i, p.pos) > c.price * 1.25;
+    const lack = Math.ceil((c.price - p.cash + 30) / 50) * 50;
+    if (hot && lack > 0 && lack <= 300 && bankLimit(s, i) >= lack) return { t: 'borrow', amt: lack };
     return { t: p.cash - c.price >= (hot ? 0 : 60) ? 'buy' : 'auction' };
   }
-  const keep = free > 8 ? 250 : 180;
+  const keep = free > 8 ? 250 : 180, owed = s.loans.find((q) => q.from === i && p.cash >= q.owe + (q.left > 2 ? 200 : 40));
+  if (owed) return { t: 'repay', to: owed.to };
   const spots = CELLS.flatMap((c, x) => (cantBuild(s, i, x) ? [] : [x])).filter((x) => p.cash - buildCost(x) >= keep)
     .sort((a, b) => (s.lv[a] >= 3) - (s.lv[b] >= 3) || CELLS[b].price - CELLS[a].price);
   if (spots.length) return { t: 'build', pos: spots[0] };
-  if (!s.trades && rng() < 0.5) { const t = offer(s, i); if (t) return t; }
+  if (!s.trades && rng() < 0.4) { const [t] = ideas(s, i, 1); if (t) return { t: 'trade', ...t }; }
   if (p.cash > keep + 250) {
     const x = CELLS.findIndex((c, q) => !cantRedeem(s, i, q));
     if (x >= 0) return { t: 'redeem', pos: x };
@@ -499,6 +642,7 @@ export function botMove(s, i, rng = Math.random) {
 }
 // Vaqti tugagan odam uchun eng ehtiyotkor yurish
 export function autoMove(s, i) {
+  upgrade(s);
   if (s.trade) return { t: 'decline' };
-  return { auction: { t: 'pass' }, buy: { t: 'auction' }, roll: { t: 'roll' }, end: { t: 'end' } }[s.phase] || settle(s, i);
+  return { auction: { t: 'pass' }, buy: { t: 'auction' }, roll: { t: 'roll' }, end: { t: 'end' } }[s.phase] || settle(s, i, false);
 }

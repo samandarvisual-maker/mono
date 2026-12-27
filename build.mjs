@@ -2,9 +2,9 @@
 import { readFileSync as r, writeFileSync as w, mkdirSync, cpSync, rmSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 const at = (p) => new URL(p, import.meta.url), f = (p) => r(at(p), 'utf8');
-const src = f('tgcloud/lib/engine.js');
+const src = f('tgcloud/lib/events.js').replace('export const EVENTS', 'const EVENTS') + f('tgcloud/lib/engine.js').replace(/^import .*events.*$/m, '').replace('export { EVENTS };', '');
 const names = [...src.matchAll(/^export (?:const|function|class) (.+?)(?=;$|\(| extends| = [{[(A-Za-z])/gm)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(/\s|=/)[0]));
-const engine = `const E = (() => {\n${src.replace(/^export /gm, '')}\nreturn { ${names.join(', ')} };\n})();\n`;
+const engine = `const E = (() => {\n${src.replace(/^export /gm, '')}\nreturn { EVENTS, ${names.join(', ')} };\n})();\n`;
 const hash = createHash('sha256');
 for (const d of ['web/img/', 'web/snd/']) for (const n of readdirSync(at(d)).sort()) hash.update(n).update(r(at(d + n)));
 const ver = hash.digest('hex').slice(0, 8);
