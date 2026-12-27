@@ -21,7 +21,7 @@ button:active{transform:translateY(2px)}button:disabled{opacity:.42;cursor:defau
 .home{flex:1;overflow-y:auto;display:flex;flex-direction:column}
 .hero{position:relative;flex:1 0 300px;overflow:hidden;border-radius:0 0 34px 34px;background:#1596a6}
 .hero>.sc{object-fit:cover;object-position:50% 0;position:absolute;inset:0;width:100%;height:100%}
-.hero h1{position:absolute;left:0;right:0;top:26px;text-align:center;font-size:clamp(38px,12.5vw,66px);color:#fff;text-shadow:0 3px 0 var(--ink),0 6px 14px #0b2d4e66;letter-spacing:-.02em}
+.hero h1{position:absolute;left:0;right:0;top:26px;text-align:center;font-size:clamp(32px,10.6vw,54px);color:#fff;text-shadow:0 3px 0 var(--ink),0 6px 14px #0b2d4e66;letter-spacing:-.02em}
 .hero .row{position:absolute;left:0;right:0;bottom:18px;display:flex;justify-content:center;gap:10px}
 .hero .row .ic{width:46px;height:46px;filter:drop-shadow(0 5px 3px #7a4b1899)}
 .menu{display:grid;gap:12px;padding:18px 16px 18px;max-width:460px;width:100%;margin:auto}
@@ -66,7 +66,7 @@ button:active{transform:translateY(2px)}button:disabled{opacity:.42;cursor:defau
 .mort{filter:grayscale(.9);opacity:.8}.mort::after{content:"garov";position:absolute;inset:auto 0 0;background:#444c;color:#fff;font-size:2.4cqw;text-align:center}
 .mid{position:relative;grid-area:2/2/11/7;border-radius:10px;overflow:hidden;background:#e9c083}
 .mid>.sc{object-fit:cover;object-position:50% 100%;position:absolute;inset:0;width:100%;height:100%}
-.logo{position:absolute;top:3.5%;left:0;right:0;text-align:center;font:800 7.3cqw/1 Unbounded,sans-serif;color:#fff;text-shadow:0 2px 0 var(--ink)}
+.logo{position:absolute;top:3.5%;left:0;right:0;text-align:center;font:800 6.2cqw/1 Unbounded,sans-serif;color:#fff;text-shadow:0 2px 0 var(--ink)}
 .round{position:absolute;top:calc(3.500% + 9cqw);left:0;right:0;text-align:center;font-size:13px;font-weight:700;color:#fff;text-shadow:0 1px 2px #04303a}
 .dice{position:absolute;left:0;right:0;top:66%;display:flex;justify-content:center;gap:9cqw;perspective:600px}
 .die{--s:12.500cqw;width:var(--s);height:var(--s);transform-style:preserve-3d;transition:transform .85s cubic-bezier(.2,.75,.3,1)}

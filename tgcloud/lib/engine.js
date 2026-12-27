@@ -1,4 +1,4 @@
-// Manapoly o'yin mexanikasi. Sof funksiyalar: server ham, telefon ham shu faylni ishlatadi.
+// Manapoliya o'yin mexanikasi. Sof funksiyalar: server ham, telefon ham shu faylni ishlatadi.
 // Holat (state) oddiy JSON. Uni faqat act() o'zgartiradi.
 
 export const CASH = 1500, BONUS = 200, BAIL = 50, JAIL = 10, GOJAIL = 26, SIZE = 32;

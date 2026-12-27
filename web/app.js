@@ -85,7 +85,7 @@ function goBack() {
 // --- Bosh ekran
 function home() {
   const saved = store.get('game', null), back = user?.room || (saved ? 'local' : '');
-  $('#screen').innerHTML = `<div class="home"><div class="hero">${scene}<h1>Manapoly</h1><div class="row">${PIECES.map((_, i) => ico('p' + i)).join('')}</div></div>
+  $('#screen').innerHTML = `<div class="home"><div class="hero">${scene}<h1>Manapoliya</h1><div class="row">${PIECES.map((_, i) => ico('p' + i)).join('')}</div></div>
   <div class="menu">${back ? `<button class="go big" data-do="${back === 'local' ? 'resume' : 'rejoin'}">O'yinni davom ettirish<small>${back === 'local' ? `${saved.round}-aylana, ${saved.players.length} o'yinchi` : `Onlayn xona ${esc(back)}`}</small></button>` : ''}
   <button class="${back ? 'white' : 'go'} big" data-do="online">Do'stlar bilan onlayn<small>Havola yuborasiz, ular kiradi</small></button>
   <button class="gold big" data-do="bots">Botlarga qarshi</button>
@@ -128,7 +128,7 @@ const gcol = (p) => (CELLS[p].g ? GROUPS[CELLS[p].g].color : CELLS[p].k === 'hub
 function gameView() {
   $('#screen').innerHTML = `<div class="game"><div class="people" id="people"></div>
   <div class="wrap"><div class="board">${CELLS.map((c, i) => { const [r, k] = SPOT(i), side = SIDE(i); return `<button class="cell ${side}" id="c${i}" style="grid-area:${r}/${k}" data-do="deed:${i}"></button>`; }).join('')}
-  <div class="mid">${scene}<div class="logo">Manapoly</div><div class="round" id="round"></div><div class="dice" aria-hidden="true">${[0, 1].map((k) => `<div class="die" id="d${k}">${[1, 2, 3, 4, 5, 6].map(pips).join('')}</div>`).join('')}</div><div class="say" id="say" role="status"></div><div class="pop" id="pop"></div></div>
+  <div class="mid">${scene}<div class="logo">Manapoliya</div><div class="round" id="round"></div><div class="dice" aria-hidden="true">${[0, 1].map((k) => `<div class="die" id="d${k}">${[1, 2, 3, 4, 5, 6].map(pips).join('')}</div>`).join('')}</div><div class="say" id="say" role="status"></div><div class="pop" id="pop"></div></div>
   <div id="men"></div></div></div><div class="dock" id="dock"></div></div>`;
   $('#men').innerHTML = S.players.map((p, i) => `<div class="man" id="m${i}" style="--c:${col(i)}">${ico('p' + p.piece)}</div>`).join('');
   turnDice(face, false); syncAll();
@@ -453,7 +453,7 @@ const DO = {
   joinCode() { const c = $('#codein').value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(c)) return toast('Kod 5 ta belgi bo\'ladi'); enter('join', c); },
   rejoin: () => enter('join', user.room),
   roomBot: () => toRoom('bot'), kick: (i) => toRoom('kick', +i), startRoom: () => toRoom('start'), myPiece: () => openSheet('pieces'), takePiece(i) { closeSheet(); toRoom('piece', +i); },
-  share: () => safe(() => tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(inviteLink())}&text=${encodeURIComponent('Manapoly o\'ynaymizmi? Xonam tayyor, kel!')}`)),
+  share: () => safe(() => tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(inviteLink())}&text=${encodeURIComponent('Manapoliya o\'ynaymizmi? Xonam tayyor, kel!')}`)),
   copy: () => navigator.clipboard.writeText(inviteLink()).then(() => toast('Havola nusxalandi')).catch(() => toast(inviteLink())),
   leaveRoom() { const c = room.code; closeRoom(); call('room', { op: 'leave', code: c }).catch(() => {}); },
   async top() { if (!online) return openSheet('offline'); openSheet('top'); try { const d = await call('top'); if (sheet?.kind === 'top') openSheet('top', d); } catch (e) { toast(e.message); } },

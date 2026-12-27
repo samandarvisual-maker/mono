@@ -1,4 +1,4 @@
-# Manapoly
+# Manapoliya
 
 O'zbekiston shaharlari bilan savdo o'yini. Telegram Mini App, hammasi Telegram Serverless ichida ishlaydi.
 

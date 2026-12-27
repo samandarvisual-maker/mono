@@ -18,7 +18,7 @@ if (!process.env.TGCLOUD_TOKEN) { console.error('TGCLOUD_TOKEN topilmadi. GitHub
 const count = +(/(\d+) modules?/.exec(tg('fetch'))?.[1] || 0);
 const has = (dir) => existsSync(dir) && readdirSync(dir, { recursive: true }).some((f) => String(f).endsWith('endpoints/poll.js'));
 if (count && !has('.tgcloud') && process.env.FORCE !== 'true') {
-  console.error(`\nBu botda boshqa kod bor (${count} ta modul). U o'chib ketmasligi uchun to'xtadim.\nManapoly uchun @BotFather'da yangi bot oching va o'shaning tokenini qo'ying.`);
+  console.error(`\nBu botda boshqa kod bor (${count} ta modul). U o'chib ketmasligi uchun to'xtadim.\nManapoliya uchun @BotFather'da yangi bot oching va o'shaning tokenini qo'ying.`);
   process.exit(1);
 }
 const url = /Static: (https:\/\/\S+)/.exec(tg('push'))?.[1] || '';

@@ -91,7 +91,7 @@ async function after(r, was) {
   const url = await kv.get('app_url');
   if (!url) return;
   try {
-    await api.sendMessage({ chat_id: p.id, text: '🎲 Manapoly\'da navbat sizda! Do\'stlaringiz kutyapti.', reply_markup: { inline_keyboard: [[{ text: 'O\'yinga qaytish', web_app: { url: `${url}?room=${r.code}` } }]] } });
+    await api.sendMessage({ chat_id: p.id, text: '🎲 Manapoliyada navbat sizda! Do\'stlaringiz kutyapti.', reply_markup: { inline_keyboard: [[{ text: 'O\'yinga qaytish', web_app: { url: `${url}?room=${r.code}` } }]] } });
   } catch (e) { console.warn('xabar bormadi', e.code); } // botga /start bosmagan odam
 }
 
