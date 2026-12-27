@@ -1,5 +1,13 @@
 // Yuklashdan keyin bir marta ishlaydi: menyu tugmasi va buyruqlar. Ilovadan chaqirib bo'lmaydi.
-import { api, fetch, kv, EndpointError, InputFile } from 'sdk';
+import { api, kv, EndpointError, InputFile } from 'sdk';
+
+const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function unbase64(t) {
+  const s = t.replace(/=+$/, ''), out = new Uint8Array(Math.floor(s.length * 3 / 4));
+  let n = 0, bits = 0, k = 0;
+  for (const c of s) { bits = (bits << 6 | ABC.indexOf(c)) & 0xffffff; n += 6; if (n >= 8) { n -= 8; out[k++] = bits >> n & 255; } }
+  return out;
+}
 
 export default async function (input, ctx) {
   if (ctx?.initData) throw new EndpointError('Mumkin emas', { code: 'CLI_ONLY' });
@@ -10,14 +18,9 @@ export default async function (input, ctx) {
   if (url) await api.setChatMenuButton({ menu_button: { type: 'web_app', text: 'O\'ynash', web_app: { url } } });
   // Bot avatari: rasm o'zgargan bo'lsa bir marta qo'yiladi. Xato bo'lsa, yuklash to'xtamaydi.
   let avatar = 'eski';
-  if (url && input.avatar && await kv.get('avatar') !== input.avatar) {
+  if (input.jpg && input.avatar && await kv.get('avatar') !== input.avatar) {
     try {
-      const res = await fetch(`${url}img/avatar.jpg?v=${input.avatar}`);
-      if (!res.ok) throw new Error(`rasm ${res.status}`);
-      const parts = []; let n = 0;
-      for await (const c of res.body) { parts.push(c); n += c.length; }
-      const bytes = new Uint8Array(n); n = 0;
-      for (const c of parts) { bytes.set(c, n); n += c.length; }
+      const bytes = unbase64(input.jpg);
       await api.setMyProfilePhoto({ photo: { type: 'static', photo: new InputFile(bytes, 'avatar.jpg', { type: 'image/jpeg' }) } });
       await kv.set('avatar', input.avatar);
       avatar = 'yangi';
