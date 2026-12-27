@@ -1,0 +1,13 @@
+{
+  "name": "manapoly",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/sim.mjs 300 && node --import ./test/mock/register.mjs test/server.mjs",
+    "dev": "npm run build && node --import ./test/mock/register.mjs test/dev.mjs",
+    "deploy": "npm run build && node deploy.mjs"
+  },
+  "devDependencies": { "@tgcloud/cli": "0.3.0" }
+}

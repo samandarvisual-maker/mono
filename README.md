@@ -1,0 +1,21 @@
+# Manapoly
+
+O'zbekiston shaharlari bilan savdo o'yini. Telegram Mini App, hammasi Telegram Serverless ichida ishlaydi.
+
+## Telegramga yuklash
+
+1. @BotFather: yangi bot oching, **Serverless**ni yoqing, **CLI Access** ichidan Access token oling.
+2. Shu repo: **Settings > Secrets and variables > Actions > New repository secret**. Nomi `TGCLOUD_TOKEN`, qiymati token.
+3. **Actions > Telegramga yuklash > Run workflow**.
+
+Keyin `main` ga tushgan har bir o'zgarish o'zi yuklanadi.
+
+## Papkalar
+
+| Joy | Nima |
+|---|---|
+| `tgcloud/lib/engine.js` | O'yin qoidalari. Server ham, telefon ham shuni ishlatadi |
+| `tgcloud/lib/rooms.js` | Onlayn xonalar, vaqt, reyting |
+| `tgcloud/endpoints`, `handlers`, `tasks` | Mini App so'rovlari, bot xabarlari, tungi tozalash |
+| `web/` | Ekran: sahifa, uslub, rasmlar, kod |
+| `test/` | `npm test` qoidalar va serverni sinaydi, `npm run dev` kompyuterda ochadi |

@@ -1,0 +1,5 @@
+{
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json",
+  "static": { "source": "dist" },
+  "schedules": { "cleanup": { "task": "cleanup", "cron": "20 22 * * *" } }
+}

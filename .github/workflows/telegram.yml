@@ -1,0 +1,29 @@
+name: Telegramga yuklash
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency: telegram
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TOKEN_BOR: ${{ secrets.TGCLOUD_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - name: Token hali qo'yilmagan
+        if: env.TOKEN_BOR != 'true'
+        run: echo "::notice::TGCLOUD_TOKEN qo'yilmagan, shuning uchun Telegramga yuklanmadi"
+      - name: Yuklash
+        if: env.TOKEN_BOR == 'true'
+        run: npm run deploy
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
