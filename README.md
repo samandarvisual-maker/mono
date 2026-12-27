@@ -19,3 +19,8 @@ Keyin `main` ga tushgan har bir o'zgarish o'zi yuklanadi.
 | `tgcloud/endpoints`, `handlers`, `tasks` | Mini App so'rovlari, bot xabarlari, tungi tozalash |
 | `web/` | Ekran: sahifa, uslub, rasmlar, kod |
 | `test/` | `npm test` qoidalar va serverni sinaydi, `npm run dev` kompyuterda ochadi |
+
+## Rasm va ovozlar
+
+- `web/img`: rasmlar Figma AI (gpt-image-2.5-flare) bilan yasalgan.
+- `web/snd/sounds.mp3`: [Kenney](https://kenney.nl) to'plamlaridan (Casino, RPG, Impact, Music Jingles, litsenziya CC0) aralashtirilgan. `map.json` har bir ovozning joyini ko'rsatadi.

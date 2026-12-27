@@ -17,6 +17,7 @@ let clock = 1e12; Date.now = () => clock;
 const U = (id, n) => ({ initData: { user: { id, first_name: n } } });
 const A = U(11, 'Ali'), B = U(22, 'Vali'), C = U(33, 'Guli'), fails = (p, re) => assert.rejects(p, re);
 await setup({ url: 'https://app1.tgcloud.ai/' }, {});
+assert.equal((await setup({ avatar: 'x1' }, {})).avatar, 'yangi'); assert.equal((await setup({ avatar: 'x1' }, {})).avatar, 'eski');
 await fails(setup({}, A), /Mumkin emas/);
 await setup({ url: 'https://yomon.example.com/' }, {}); assert.equal(await kv.get('app_url'), 'https://app1.tgcloud.ai/');
 assert.equal((await selftest({}, {})).rooms, 0); await fails(selftest({}, A), /Mumkin emas/);

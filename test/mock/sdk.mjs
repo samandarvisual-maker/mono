@@ -23,3 +23,5 @@ export const cache = store(), kv = store();
 export const sent = [];
 export const api = new Proxy({}, { get: (_, m) => async (p) => { sent.push([m, p]); return m === 'getMe' ? { id: 1, username: 'manapoly_test_bot', has_main_web_app: false } : { ok: true }; } });
 export class EndpointError extends Error { constructor(m, p) { super(m); this.parameters = p; } }
+export class InputFile { constructor(b, n) { this.b = b; this.n = n; } }
+export const fetch = async () => ({ ok: true, body: (async function* () { yield new Uint8Array(3); })() });

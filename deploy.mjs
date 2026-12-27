@@ -1,6 +1,7 @@
 // Telegram'ga yuklash. Token faqat TGCLOUD_TOKEN muhit o'zgaruvchisidan olinadi.
 import { spawnSync } from 'node:child_process';
-import { readdirSync, existsSync } from 'node:fs';
+import { readdirSync, existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 const cli = new URL('node_modules/@tgcloud/cli/bin/tgcloud.js', import.meta.url).pathname;
 function tg(...args) {
@@ -22,6 +23,7 @@ if (count && !has('.tgcloud') && process.env.FORCE !== 'true') {
 }
 const url = /Static: (https:\/\/\S+)/.exec(tg('push'))?.[1] || '';
 tg('migrate', '--yes');
-tg('run', 'endpoints/setup', JSON.stringify(url ? { url } : {}));
+const avatar = createHash('sha256').update(readFileSync(new URL('dist/img/avatar.jpg', import.meta.url))).digest('hex').slice(0, 10);
+tg('run', 'endpoints/setup', JSON.stringify(url ? { url, avatar } : { avatar }));
 tg('run', 'endpoints/selftest', '{}');
 console.log(`\nTayyor! ${url || 'Manzil o\'zgarmagan.'}`);
