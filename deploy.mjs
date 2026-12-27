@@ -23,4 +23,5 @@ if (count && !has('.tgcloud') && process.env.FORCE !== 'true') {
 const url = /Static: (https:\/\/\S+)/.exec(tg('push'))?.[1] || '';
 tg('migrate', '--yes');
 tg('run', 'endpoints/setup', JSON.stringify(url ? { url } : {}));
+tg('run', 'endpoints/selftest', '{}');
 console.log(`\nTayyor! ${url || 'Manzil o\'zgarmagan.'}`);

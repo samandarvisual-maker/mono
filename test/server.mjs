@@ -9,6 +9,7 @@ import poll from '../tgcloud/endpoints/poll.js';
 import me from '../tgcloud/endpoints/me.js';
 import top from '../tgcloud/endpoints/top.js';
 import setup from '../tgcloud/endpoints/setup.js';
+import selftest from '../tgcloud/endpoints/selftest.js';
 import message from '../tgcloud/handlers/message.js';
 import cleanup from '../tgcloud/tasks/cleanup.js';
 
@@ -18,6 +19,7 @@ const A = U(11, 'Ali'), B = U(22, 'Vali'), C = U(33, 'Guli'), fails = (p, re) =>
 await setup({ url: 'https://app1.tgcloud.ai/' }, {});
 await fails(setup({}, A), /Mumkin emas/);
 await setup({ url: 'https://yomon.example.com/' }, {}); assert.equal(await kv.get('app_url'), 'https://app1.tgcloud.ai/');
+assert.equal((await selftest({}, {})).rooms, 0); await fails(selftest({}, A), /Mumkin emas/);
 await me({}, A);
 let v = await room({ op: 'create', x: 20 }, A); const code = v.code;
 assert.equal(v.host, true);
