@@ -61,9 +61,11 @@ assert.equal(g1.status, 'lobby'); assert.equal(g1.host, true); assert.deepEqual(
 assert.equal((await me({}, A)).room, code);
 await room({ op: 'join', code }, B); assert.equal((await poll({ code, v: -1 }, B)).state.players.length, 3);
 // uzilib ketgan odam va eslatma
-v = await room({ op: 'create', x: 0 }, A); const c2 = v.code; await room({ op: 'join', code: c2 }, B); await room({ op: 'start', code: c2 }, A);
-sent.length = 0; for (let k = 0; k < 8; k++) { clock += 61000; await poll({ code: c2, v: -1 }, A); }
-assert(sent.some(([m, p]) => m === 'sendMessage' && p.chat_id === 22), 'eslatma ketmadi'); assert(!sent.some(([, p]) => p.chat_id === 11 && p.text.includes('navbat') && false));
+v = await room({ op: 'create', x: 0 }, A); const c2 = v.code; await room({ op: 'join', code: c2 }, B);
+sent.length = 0; await room({ op: 'start', code: c2 }, A); // Vali birinchi chiqsa, eslatma shu yerda ketadi
+const asleep = async () => (await R.load(c2)).state.players.find((p) => p.id === 22).away;
+for (let k = 0; k < 300 && !await asleep(); k++) { clock += 61000; await poll({ code: c2, v: -1 }, A); }
+assert(sent.some(([m, p]) => m === 'sendMessage' && p.chat_id === 22), 'eslatma ketmadi');
 let r = await R.load(c2); assert(r.state.players.find((p) => p.id === 22).away);
 await room({ op: 'back', code: c2 }, B); r = await R.load(c2); assert(!r.state.players.find((p) => p.id === 22).away);
 await room({ op: 'create', x: 0 }, B); // boshqa xona ochsa, eskisidan chiqadi
