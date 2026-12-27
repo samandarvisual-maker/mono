@@ -14,6 +14,6 @@ http.createServer(async (q, s) => {
   const id = +q.headers['x-user'];
   try {
     const f = (await import(`../tgcloud/endpoints/${path.slice(5)}.js`)).default;
-    s.end(JSON.stringify({ ok: true, result: await f(JSON.parse(b || '{}'), { initData: { user: { id, first_name: names[id] } } }) }));
+    s.end(JSON.stringify({ ok: true, result: await f(JSON.parse(b || '{}'), { initData: { user: { id, first_name: names[id], photo_url: id === 2 ? 'https://example.com/yoq.jpg' : id === 1 ? 'https://app9130791580.tgcloud.ai/img/c29.webp' : undefined } } }) }));
   } catch (e) { if (!e.parameters) console.error(e); s.end(JSON.stringify({ ok: false, type: e.parameters ? 'ENDPOINT_ERROR' : 'INTERNAL', message: e.message, parameters: e.parameters })); }
 }).listen(8787, () => console.log('http://localhost:8787/?u=1'));

@@ -7,6 +7,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const V = '/*VER*/'; // rasm va ovoz versiyasi, build qo'yadi
 const ico = (id, cls = '') => (id === 'house' || id === 'pips' ? `<svg class="ic ${cls}" viewBox="0 0 ${id === 'house' ? 12 : 16} 12" aria-hidden="true"><use href="#${id}"/></svg>` : `<img class="ic ${cls}" src="img/${id}.webp?v=${V}" alt="" draggable="false">`);
 const scene = `<img class="sc" src="img/scene.webp?v=${V}" alt="" draggable="false">`;
+// Odam: Telegram rasmi, bo'lmasa ismining bosh harfi. Bot: o'z donasi.
+const letter = (n) => ([...String(n).trim()].find((c) => /[\p{L}\p{N}]/u.test(c)) || '?').toUpperCase();
+const portrait = (p, badge = true) => (p.bot ? ico('p' + p.piece) : `<span class="av" style="--c:${COLORS[p.piece ?? 0]}"><b>${esc(letter(p.name))}</b>${/^https:\/\//.test(p.photo || '') ? `<img src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer" draggable="false">` : ''}${badge && p.piece !== undefined ? ico('p' + p.piece, 'bd') : ''}</span>`);
+document.addEventListener('error', (e) => { if (e.target.matches?.('.av>img:not(.bd)')) e.target.remove(); }, true); // rasm ochilmasa harf qoladi
 const coin = (n) => `<span class="coin">${ico('coin')}${Math.round(n)}</span>`;
 const COLORS = ['#2166d1', '#4a4f63', '#c21f3a', '#d07a12', '#8c9a10', '#8a3fb0'];
 const PIECES = ['Choynak', 'Do\'ppi', 'Anor', 'Non', 'Qovun', 'Varrak'];
@@ -85,7 +89,7 @@ function goBack() {
 // --- Bosh ekran
 function home() {
   const saved = store.get('game', null), back = user?.room || (saved ? 'local' : '');
-  $('#screen').innerHTML = `<div class="home"><div class="hero">${scene}<h1>Manapoliya</h1><div class="row">${PIECES.map((_, i) => ico('p' + i)).join('')}</div></div>
+  $('#screen').innerHTML = `<div class="home"><div class="hero">${scene}<h1>Manapoliya</h1></div>
   <div class="menu">${back ? `<button class="go big" data-do="${back === 'local' ? 'resume' : 'rejoin'}">O'yinni davom ettirish<small>${back === 'local' ? `${saved.round}-aylana, ${saved.players.length} o'yinchi` : `Onlayn xona ${esc(back)}`}</small></button>` : ''}
   <button class="${back ? 'white' : 'go'} big" data-do="online">Do'stlar bilan onlayn<small>Havola yuborasiz, ular kiradi</small></button>
   <button class="gold big" data-do="bots">Botlarga qarshi</button>
@@ -112,7 +116,7 @@ function lobbyView() {
   const { state: s, host, me, code } = room;
   $('#screen').innerHTML = `<div class="page"><div class="bar"><button data-do="leaveRoom" aria-label="Chiqish">‹</button><h2>Xona</h2></div>
   <div class="box code"><span class="note">Xona kodi</span><b>${code}</b><button class="go big" data-do="share">Do'stlarni chaqirish</button><button data-do="copy">Havolani nusxalash</button></div>
-  <div class="box"><h3>O'yinchilar: ${s.players.length} / 6</h3>${s.players.map((p, i) => `<div class="seat"><button class="pc" ${i === me ? 'data-do="myPiece"' : 'tabindex="-1"'} style="background:${COLORS[p.piece]}" aria-label="${PIECES[p.piece]}">${ico('p' + p.piece)}</button><b>${esc(p.name)}${i === me ? ' (siz)' : ''}</b><span class="note">${p.bot ? 'bot' : p.host ? 'xona egasi' : ''}</span>${host && i !== me ? `<button class="x" data-do="kick:${i}" aria-label="Chiqarish">×</button>` : '<span></span>'}</div>`).join('')}
+  <div class="box"><h3>O'yinchilar: ${s.players.length} / 6</h3>${s.players.map((p, i) => `<div class="seat"><button class="pc" ${i === me ? 'data-do="myPiece"' : 'tabindex="-1"'} style="background:${COLORS[p.piece]}" aria-label="${PIECES[p.piece]}">${portrait(p)}</button><b>${esc(p.name)}${i === me ? ' (siz)' : ''}</b><span class="note">${p.bot ? 'bot' : p.host ? 'xona egasi' : ''}</span>${host && i !== me ? `<button class="x" data-do="kick:${i}" aria-label="Chiqarish">×</button>` : '<span></span>'}</div>`).join('')}
   ${host && s.players.length < 6 ? '<button data-do="roomBot">+ Bot qo\'shish</button>' : ''}<p class="note">Donangizni almashtirish uchun rasmiga bosing.</p></div>
   ${host ? `${limits(s.limit)}<button class="go big" data-do="startRoom" ${s.players.length < 2 ? 'disabled' : ''}>${s.players.length < 2 ? 'Do\'st kutilyapti' : 'Boshlash'}</button>` : '<p class="dark">Xona egasi boshlashini kutyapmiz. Oynani yopmang.</p>'}</div>`;
 }
@@ -130,7 +134,7 @@ function gameView() {
   <div class="wrap"><div class="board">${CELLS.map((c, i) => { const [r, k] = SPOT(i), side = SIDE(i); return `<button class="cell ${side}" id="c${i}" style="grid-area:${r}/${k}" data-do="deed:${i}"></button>`; }).join('')}
   <div class="mid">${scene}<div class="logo">Manapoliya</div><div class="round" id="round"></div><div class="dice" aria-hidden="true">${[0, 1].map((k) => `<div class="die" id="d${k}">${[1, 2, 3, 4, 5, 6].map(pips).join('')}</div>`).join('')}</div><div class="say" id="say" role="status"></div><div class="pop" id="pop"></div></div>
   <div id="men"></div></div></div><div class="dock" id="dock"></div></div>`;
-  $('#men').innerHTML = S.players.map((p, i) => `<div class="man" id="m${i}" style="--c:${col(i)}">${ico('p' + p.piece)}</div>`).join('');
+  $('#men').innerHTML = S.players.map((p, i) => `<div class="man" id="m${i}" style="--c:${col(i)}">${portrait(p, false)}</div>`).join('');
   turnDice(face, false); syncAll();
 }
 const PIP = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
@@ -174,7 +178,7 @@ function drawMen() {
 }
 function drawPeople() {
   const n = actorIdx(), box = $('#people');
-  if (box.children.length !== S.players.length) box.innerHTML = S.players.map((p, i) => `<button data-do="person:${i}" style="--c:${col(i)}"><span style="display:contents" class="face">${ico('p' + p.piece, 'pc')}</span><span></span><span class="coin"></span></button>`).join('');
+  if (box.children.length !== S.players.length) box.innerHTML = S.players.map((p, i) => `<button data-do="person:${i}" style="--c:${col(i)}"><span class="fc">${portrait(p)}</span><span></span><span class="coin"></span></button>`).join('');
   S.players.forEach((p, i) => {
     const b = box.children[i];
     b.className = `${i === n ? 'now' : ''} ${p.out ? 'out' : ''}`;
@@ -419,10 +423,10 @@ const SHEETS = {
   answer: () => { const t = S.trade; if (!t) return ''; return `${head('Savdo taklifi', false)}<p><b>${esc(nm(t.to))}</b>, sizga <b>${esc(nm(t.from))}</b> taklif qilyapti:</p><div class="side"><h3>Siz olasiz</h3>${names(t.give)}${t.gc ? coin(t.gc) : ''}</div><div class="side"><h3>Siz berasiz</h3>${names(t.get)}${t.rc ? coin(t.rc) : ''}</div><button class="go big" data-do="act:accept">Roziman</button><button class="big" data-do="act:decline">Yo'q, rahmat</button>`; },
   emotes: () => `${head('Reaksiya')}<div class="emos">${EMOTES.map((e, i) => `<button data-do="emote:${i}">${e}</button>`).join('')}</div>`,
   pieces: () => `${head('Donangizni tanlang')}<div class="chips">${PIECES.map((n, i) => { const o = room.state.players.find((p) => p.piece === i && !p.bot); return `<button data-do="takePiece:${i}" ${o ? 'disabled' : ''} style="display:grid;justify-items:center;flex:1 0 28%"><span style="width:52px">${ico('p' + i, 'pk')}</span>${n}</button>`; }).join('')}</div>`,
-  over: () => `${head(`${esc(nm(S.winner))} yutdi!`, false)}<div>${S.rank.map((i, k) => `<div class="rank ${mode === 'online' && i === room?.me ? 'me' : ''}"><b>${k + 1}</b><span style="background:${col(i)};border-radius:50%">${ico('p' + S.players[i].piece, 'pc')}</span><span>${esc(nm(i))}</span>${S.players[i].out ? '<small>bankrot</small>' : coin(E.worth(S, i))}</div>`).join('')}</div><button class="go big" data-do="again">Yana o'ynash</button><button class="big" data-do="leaveOver">Bosh ekran</button>`,
+  over: () => `${head(`${esc(nm(S.winner))} yutdi!`, false)}<div>${S.rank.map((i, k) => `<div class="rank ${mode === 'online' && i === room?.me ? 'me' : ''}"><b>${k + 1}</b><span class="rf" style="background:${col(i)}">${portrait(S.players[i])}</span><span>${esc(nm(i))}</span>${S.players[i].out ? '<small>bankrot</small>' : coin(E.worth(S, i))}</div>`).join('')}</div><button class="go big" data-do="again">Yana o'ynash</button><button class="big" data-do="leaveOver">Bosh ekran</button>`,
   join: () => `${head('Do\'stlar bilan onlayn')}<button class="go big" data-do="create">Xona ochish</button><label for="codein"><b>Yoki xona kodini yozing</b></label><div class="seat" style="grid-template-columns:1fr auto"><input id="codein" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="ABCDE"><button class="gold" data-do="joinCode">Kirish</button></div>`,
   offline: () => `${head('Onlayn o\'yin')}<p>Do'stlar bilan onlayn o'yin va reyting Telegram botning ichida ishlaydi. Bu yerda botlarga qarshi yoki bitta telefonda birga o'ynab ko'ring.</p><button class="go big" data-do="bots">Botlarga qarshi</button>`,
-  top: (d) => `${head('Reyting')}${!d ? '<p class="note">Yuklanyapti…</p>' : d.list.length ? `<div>${d.list.map((p, k) => `<div class="rank ${p.me ? 'me' : ''}"><b>${k + 1}</b>${/^https:\/\//.test(p.photo) ? `<img class="ava" src="${esc(p.photo)}" alt="">` : ico('p' + k % 6, 'pc')}<span><b>${esc(p.name)}</b><small>${p.wins} g'alaba, ${p.games} o'yin</small></span><b>${p.points}</b></div>`).join('')}</div>${d.place > 50 ? `<p>Sizning o'rningiz: <b>${d.place}</b></p>` : ''}` : '<p>Hali hech kim yo\'q. Do\'stlaringiz bilan bitta onlayn o\'yinni tugating va birinchi bo\'ling.</p>'}<p class="note">Ochko faqat kamida ikki odam qatnashgan onlayn o'yindan beriladi.</p>`,
+  top: (d) => `${head('Reyting')}${!d ? '<p class="note">Yuklanyapti…</p>' : d.list.length ? `<div>${d.list.map((p, k) => `<div class="rank ${p.me ? 'me' : ''}"><b>${k + 1}</b><span class="rf">${portrait({ ...p, piece: k % 6 }, false)}</span><span><b>${esc(p.name)}</b><small>${p.wins} g'alaba, ${p.games} o'yin</small></span><b>${p.points}</b></div>`).join('')}</div>${d.place > 50 ? `<p>Sizning o'rningiz: <b>${d.place}</b></p>` : ''}` : '<p>Hali hech kim yo\'q. Do\'stlaringiz bilan bitta onlayn o\'yinni tugating va birinchi bo\'ling.</p>'}<p class="note">Ochko faqat kamida ikki odam qatnashgan onlayn o'yindan beriladi.</p>`,
 };
 function drawSheet() { const e = $('#sheet'), y = e.scrollTop; e.innerHTML = SHEETS[sheet.kind](sheet.arg); e.scrollTop = y; if (sheet.kind === 'over' && !sheet.party) { sheet.party = true; party(); } }
 function party() {
@@ -436,8 +440,8 @@ function leaveGame() { if (mode === 'online') DO.leaveRoom(); else { gen++; busy
 // --- Tugmalar
 const DO = {
   home: () => show('home'), close: closeSheet, rules: () => openSheet('rules'), menu: () => openSheet('menu'), mine: () => openSheet('mine'), emotes: () => openSheet('emotes'), answer: () => openSheet('answer'), result: () => openSheet('over'),
-  bots() { seats = []; addSeat(false, user?.name?.slice(0, 14) || store.get('name', 'Men')); for (let k = 0; k < 3; k++) addSeat(true); show('setup'); },
-  hot() { seats = []; addSeat(false, user?.name?.slice(0, 14)); addSeat(false); show('setup'); },
+  bots() { seats = []; addSeat(false, user?.name?.slice(0, 14) || store.get('name', 'Men')); seats[0].photo = user?.photo; for (let k = 0; k < 3; k++) addSeat(true); show('setup'); },
+  hot() { seats = []; addSeat(false, user?.name?.slice(0, 14)); seats[0].photo = user?.photo; addSeat(false); show('setup'); },
   add(b) { addSeat(b === '1'); setup(); }, drop(i) { seats.splice(i, 1); setup(); },
   kind(i) { const s = seats[i], auto = BOTS.includes(s.name) || /^\d-o'yinchi$/.test(s.name); s.bot = !s.bot; if (auto) { s.name = ''; s.name = s.bot ? BOTS.find((n) => !seats.some((q) => q.name === n)) : `${+i + 1}-o'yinchi`; } setup(); },
   piece(i) { const s = seats[i], k = (s.piece + 1) % 6, o = seats.find((q) => q.piece === k); if (o) o.piece = s.piece; s.piece = k; setup(); },
@@ -469,7 +473,7 @@ const DO = {
   sound() { set.sound = (set.sound + 2) % 3; store.set('settings', set); drawSheet(); others = false; beep('turn'); }, fast() { set.fast = !set.fast; store.set('settings', set); drawSheet(); },
   pause() { gen++; busy = false; S = null; show('home'); }, quitAsk: () => openSheet('quit'),
   quit() { if (mode === 'online') DO.leaveRoom(); else leaveGame(); },
-  again() { if (mode === 'online') toRoom('again'); else startLocal(E.newGame(S.players.map(({ name, bot, piece }) => ({ name, bot, piece })), S.opts), mode); },
+  again() { if (mode === 'online') toRoom('again'); else startLocal(E.newGame(S.players.map(({ name, bot, piece, photo }) => ({ name, bot, piece, photo })), S.opts), mode); },
   leaveOver: leaveGame,
 };
 document.addEventListener('click', (e) => {
