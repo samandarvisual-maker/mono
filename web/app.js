@@ -259,7 +259,7 @@ const gcol = (p) => (CELLS[p].g ? GROUPS[CELLS[p].g].color : CELLS[p].k === 'hub
 function gameView() {
   $('#screen').innerHTML = `<div class="game"><div class="people" id="people"></div>
   <div class="wrap"><div class="board">${CELLS.map((c, i) => { const [r, k] = SPOT(i), side = SIDE(i); return `<button class="cell ${side}" id="c${i}" style="grid-area:${r}/${k}" data-do="deed:${i}"></button>`; }).join('')}
-  <div class="mid"><img class="sc" src="${sceneOf(mapKey)}" alt="" draggable="false"><div class="logo">${esc(mapKey === 'uz' ? 'Manapoliya' : MAPS[mapKey].name)}</div><div class="round" id="round"></div><div class="dice dc-${meta().dice}" aria-hidden="true">${[0, 1].map((k) => `<div class="die" id="d${k}">${[1, 2, 3, 4, 5, 6].map(pips).join('')}</div>`).join('')}</div><div class="say" id="say" role="status"></div><div class="pop" id="pop"></div></div>
+  <div class="mid"><img class="sc" src="${sceneOf(mapKey)}" alt="" draggable="false"><div class="logo ${mapKey !== 'uz' && MAPS[mapKey].name.length > 11 ? 'sm' : ''}">${esc(mapKey === 'uz' ? 'Manapoliya' : MAPS[mapKey].name)}</div><div class="round" id="round"></div><div class="dice dc-${meta().dice}" aria-hidden="true">${[0, 1].map((k) => `<div class="die" id="d${k}">${[1, 2, 3, 4, 5, 6].map(pips).join('')}</div>`).join('')}</div><div class="say" id="say" role="status"></div><div class="pop" id="pop"></div></div>
   <div id="men"></div></div></div><div class="dock" id="dock"></div></div>`;
   $('#men').innerHTML = S.players.map((p, i) => `<div class="man" id="m${i}" style="--c:${col(i)}">${portrait(p)}</div>`).join('');
   turnDice(face, false); syncAll();
