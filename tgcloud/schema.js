@@ -10,7 +10,17 @@ export const users = table('users', {
   points: integer('points').notNull().default(0),
   room: text('room').default(''), // hozirgi xonasi, qaytib kirish uchun
   seen: integer('seen').notNull().default(0),
-}, (t) => ({ byPoints: index('idx_users_points').on(t.points) }));
+  meta: text('meta').default(''), // JSON: gavhar, vazifalar, sotib olinganlar (lib/meta.js)
+  mv: integer('mv').notNull().default(0), // meta har yozilganda oshadi
+  xp: integer('xp').notNull().default(0),
+  day: integer('day').notNull().default(0), // sovg'a oxirgi olingan kun
+  streak: integer('streak').notNull().default(0),
+  mute: integer('mute').notNull().default(0), // 1: eslatma yuborilmasin
+  wk: integer('wk').notNull().default(0), // shu hafta va uning ochkosi
+  wpts: integer('wpts').notNull().default(0),
+  lwk: integer('lwk').notNull().default(0), // o'tgan hafta va uning ochkosi
+  lpts: integer('lpts').notNull().default(0),
+}, (t) => ({ byPoints: index('idx_users_points').on(t.points), byWeek: index('idx_users_week').on(t.wk, t.wpts), byLast: index('idx_users_last').on(t.lwk, t.lpts), byDay: index('idx_users_day').on(t.day), bySeen: index('idx_users_seen').on(t.seen) }));
 
 // Xona: kutish zali va o'yinning o'zi. v har o'zgarishda oshadi.
 export const rooms = table('rooms', {
@@ -21,4 +31,5 @@ export const rooms = table('rooms', {
   state: text('state').notNull(), // JSON
   at: integer('at').notNull(), // oxirgi yurish, ms
   deadline: integer('deadline').notNull().default(0), // yurish muddati, ms
-}, (t) => ({ byAt: index('idx_rooms_at').on(t.at) }));
+  pub: integer('pub').notNull().default(0), // 1: "Tez o'yin", begona odam ham kira oladi
+}, (t) => ({ byAt: index('idx_rooms_at').on(t.at), byPub: index('idx_rooms_pub').on(t.pub, t.at) }));

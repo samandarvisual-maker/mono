@@ -1,16 +1,20 @@
 // Onlayn xonalar. Hamma yurish serverda tekshiriladi, telefon faqat ko'rsatadi.
 import { api, cache, kv, EndpointError } from 'sdk';
 import { db, sql } from 'sdk/db';
+import { refuse } from './refuse.js';
+import { onlineResult, look, nowDay } from './people.js';
+import { owns, mapOfDay } from './meta.js';
+import { MAPS } from './maps.js';
 import { newGame, act, actor, botMove, autoMove, upgrade, GameError } from './engine.js';
 
 export const MAX = 6;
-const BOT_MS = 1900, EVENT_MS = 11000, SEEN_S = 25;
+const QUICK_MS = 25000, QUICK_N = 4, BOT_MS = 1900, EVENT_MS = 11000, SEEN_S = 25;
 const LIMIT_MS = { auction: 20000, trade: 60000, turn: 60000 };
 const LIMITS = [0, 20, 30, 50];
 const BOTS = ['Zokir bot', 'Malika bot', 'Hoji bot', 'Nodira bot', 'Usta bot', 'Laylo bot'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-export const refuse = (text, code = 'NO') => { throw new EndpointError(text, { code }); };
+export { refuse };
 export function caller(ctx) {
   const u = ctx.initData?.user;
   if (!u) refuse('O\'yinni bot ichidan oching', 'NO_USER');
@@ -27,14 +31,14 @@ const setRoom = (id, code) => db.run(sql`UPDATE users SET room = ${code} WHERE i
 
 export async function load(code) {
   if (!/^[A-Z0-9]{5}$/.test(code || '')) refuse('Xona kodi 5 ta belgi bo\'ladi', 'NO_ROOM');
-  const r = await db.get(sql`SELECT code, v, status, host, state, at, deadline FROM rooms WHERE code = ${code}`);
+  const r = await db.get(sql`SELECT code, v, status, host, state, at, deadline, pub FROM rooms WHERE code = ${code}`);
   if (!r) refuse('Bunday xona topilmadi', 'NO_ROOM');
   const state = JSON.parse(r.state);
   return { ...r, state: r.status === 'lobby' ? state : upgrade(state) };
 }
 // Faqat hech kim oraga kirmagan bo'lsa yozadi
 async function save(r) {
-  const res = await db.run(sql`UPDATE rooms SET v = ${r.v + 1}, status = ${r.status}, host = ${r.host}, state = ${JSON.stringify(r.state)}, at = ${r.at}, deadline = ${r.deadline}
+  const res = await db.run(sql`UPDATE rooms SET v = ${r.v + 1}, status = ${r.status}, host = ${r.host}, state = ${JSON.stringify(r.state)}, at = ${r.at}, deadline = ${r.deadline}, pub = ${r.pub}
     WHERE code = ${r.code} AND v = ${r.v}`);
   if (!res.rowsAffected) return false;
   r.v++;
@@ -78,12 +82,7 @@ async function after(r, was) {
   const s = r.state;
   if (r.status === 'over' && was === 'play') {
     const people = s.players.filter((p) => !p.bot);
-    for (const p of people) {
-      const place = s.rank.findIndex((i) => s.players[i] === p), win = place === 0;
-      // Reytingga faqat kamida ikki tirik odam o'ynagan o'yin kiradi
-      const pts = people.length > 1 ? [30, 15, 8, 5, 3, 1][place] : 0, cnt = people.length > 1 ? 1 : 0;
-      await db.run(sql`UPDATE users SET games = games + ${cnt}, wins = wins + ${win ? cnt : 0}, points = points + ${pts}, room = '' WHERE id = ${p.id}`);
-    }
+    for (const p of people) await onlineResult(p.id, s.rank.findIndex((i) => s.players[i] === p), people.length, s.opts.map);
   }
   if (r.status === 'lobby' && was === 'over') for (const p of s.players) if (!p.bot) await setRoom(p.id, r.code);
   if (r.status !== 'play') return;
@@ -102,20 +101,23 @@ export function view(r, uid) {
   const s = r.state, list = s.players;
   return {
     code: r.code, v: r.v, status: r.status, host: r.host === uid, me: list.findIndex((p) => p.id === uid),
-    left: Math.max(0, r.deadline - Date.now()),
+    left: Math.max(0, (r.pub ? s.start : r.deadline) - Date.now()), pub: !!r.pub,
     state: { ...s, players: list.map(({ id, ...p }) => ({ ...p, host: id === r.host })) },
   };
 }
 
 const freePiece = (l) => { for (let k = 0; k < MAX; k++) if (!l.some((p) => p.piece === k)) return k; return 0; };
-const seat = (u, l) => ({ id: u.id, name: u.name, photo: u.photo, bot: false, piece: freePiece(l) });
+const seat = async (u, l) => { const { frame, lv } = await look(u.id); return { id: u.id, name: u.name, photo: u.photo, bot: false, piece: freePiece(l), frame, lv }; };
+const addBot = (l) => l.push({ id: 0, name: BOTS.find((n) => !l.some((p) => p.name === n)), photo: '', bot: true, piece: freePiece(l) });
+// Pullik xarita: sotib olingan yoki bugun bepul bo'lsa ochiladi
+const mapFor = async (u, map) => (MAPS[map] && owns({ own: (await look(u.id)).own }, 'map', map, nowDay()) ? map : 'uz');
 
-export async function create(u, limit) {
+export async function create(u, limit, map, pub = 0) {
   await quitOld(u, '');
-  const state = { limit: LIMITS.includes(limit) ? limit : 30, players: [seat(u, [])] };
+  const state = { limit: LIMITS.includes(limit) ? limit : 30, map: await mapFor(u, map), players: [await seat(u, [])], ...(pub && { start: Date.now() + QUICK_MS }) };
   for (let k = 0; k < 6; k++) {
     const code = Array.from({ length: 5 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
-    const res = await db.run(sql`INSERT INTO rooms (code, host, state, at) VALUES (${code}, ${u.id}, ${JSON.stringify(state)}, ${Date.now()}) ON CONFLICT (code) DO NOTHING`);
+    const res = await db.run(sql`INSERT INTO rooms (code, host, state, at, pub) VALUES (${code}, ${u.id}, ${JSON.stringify(state)}, ${Date.now()}, ${pub}) ON CONFLICT (code) DO NOTHING`);
     if (res.rowsAffected) { await setRoom(u.id, code); return load(code); }
   }
   refuse('Xona ochilmadi, yana urinib ko\'ring', 'BUSY');
@@ -130,6 +132,7 @@ export async function join(u, code) {
     if (r0.status !== 'lobby') refuse('Bu xonada o\'yin boshlanib ketgan', 'STARTED');
     await quitOld(u, code);
   }
+  const mine = await seat(u, []);
   const r = await change(code, (r) => {
     const l = r.state.players;
     if (l.some((p) => p.id === u.id)) return false;
@@ -139,11 +142,29 @@ export async function join(u, code) {
       if (b < 0) refuse('Xona to\'lgan', 'FULL');
       l.splice(b, 1);
     }
-    l.push(seat(u, l));
+    l.push({ ...mine, piece: freePiece(l) });
     r.at = Date.now();
+    if (r.pub) r.state.start = Math.min(r.state.start, r.at + (l.length >= QUICK_N ? 3000 : 12000)); // raqib topildi, uzoq kutmaymiz
   });
   if (r.status !== 'over') await setRoom(u.id, code);
   return r;
+}
+// Tez o'yin: ochiq xonaga kiradi, bo'lmasa o'zi ochadi. Vaqti kelganda poll() uni boshlaydi.
+export async function quick(u, map) {
+  const list = await db.all(sql`SELECT code, state, host FROM rooms WHERE pub = 1 AND status = 'lobby' AND at > ${Date.now() - QUICK_MS} ORDER BY at LIMIT 8`);
+  for (const x of list) {
+    const l = JSON.parse(x.state).players;
+    if (l.length >= QUICK_N && !l.some((p) => p.id === u.id)) continue;
+    try { return await join(u, x.code); } catch (e) { if (!(e instanceof EndpointError)) throw e; } // orada boshlanib ketgan
+  }
+  return create(u, 20, map || mapOfDay(nowDay()), 1);
+}
+function begin(r) {
+  const s = r.state, l = s.players;
+  for (let k = l.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [l[k], l[j]] = [l[j], l[k]]; }
+  r.state = newGame(l, { limit: s.limit, map: s.map });
+  r.status = 'play'; r.pub = 0;
+  stamp(r);
 }
 export async function leave(u, code) {
   const r = await change(code, (r) => {
@@ -167,17 +188,18 @@ export const again = (u, code) => change(code, (r) => {
   const s = r.state;
   if (r.status === 'lobby') return false;
   if (r.status !== 'over') refuse('O\'yin hali tugamagan');
-  const l = s.players.filter((p) => p.bot || !p.gone).map((p) => ({ id: p.id, name: p.name, photo: p.photo, bot: p.bot, piece: p.piece }));
+  const l = s.players.filter((p) => p.bot || !p.gone).map((p) => ({ id: p.id, name: p.name, photo: p.photo, bot: p.bot, piece: p.piece, frame: p.frame, lv: p.lv }));
   if (!l.some((p) => p.id === u.id)) refuse('Siz bu xonadan chiqqansiz');
-  r.state = { limit: s.opts.limit, players: l };
+  r.state = { limit: s.opts.limit, map: s.opts.map, players: l };
   r.status = 'lobby'; r.at = Date.now(); r.deadline = 0;
   if (!l.some((p) => p.id === r.host)) r.host = u.id;
 });
-export const lobby = (u, code, op, x) => change(code, (r) => {
+export const lobby = (u, code, op, x) => change(code, async (r) => {
   const s = r.state, l = s.players, me = l.find((p) => p.id === u.id);
   if (r.status !== 'lobby') refuse('O\'yin boshlangan', 'STARTED');
   if (!me) refuse('Siz bu xonada emassiz');
   r.at = Date.now();
+  if (r.pub) refuse('O\'yin hozir boshlanadi');
   if (op === 'piece') {
     if (!Number.isInteger(x) || x < 0 || x >= MAX || l.some((p) => p.piece === x && !p.bot && p !== me)) refuse('Bu dona band');
     const b = l.find((p) => p.piece === x && p.bot);
@@ -188,18 +210,17 @@ export const lobby = (u, code, op, x) => change(code, (r) => {
   if (r.host !== u.id) refuse('Buni faqat xona egasi qiladi');
   if (op === 'bot') {
     if (l.length >= MAX) refuse('Xona to\'lgan', 'FULL');
-    l.push({ id: 0, name: BOTS.find((n) => !l.some((p) => p.name === n)), photo: '', bot: true, piece: freePiece(l) });
+    addBot(l);
   } else if (op === 'kick') {
     if (!l[x] || l[x] === me) refuse('Bunday o\'yinchi yo\'q');
     l.splice(x, 1);
   } else if (op === 'limit') {
     s.limit = LIMITS.includes(x) ? x : 30;
+  } else if (op === 'map') {
+    s.map = await mapFor(u, x);
   } else if (op === 'start') {
     if (l.length < 2) refuse('Kamida 2 kishi kerak. Do\'st chaqiring yoki bot qo\'shing');
-    for (let k = l.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [l[k], l[j]] = [l[j], l[k]]; }
-    r.state = newGame(l, { limit: s.limit });
-    r.status = 'play';
-    stamp(r);
+    begin(r);
   } else refuse('Noma\'lum buyruq');
 });
 
@@ -207,6 +228,14 @@ const seen = (r, uid) => cache.set(`seen:${r.code}:${uid}`, 1, { ttl: SEEN_S });
 export async function poll(u, code) {
   let r = await load(code);
   await seen(r, u.id);
+  if (await cache.add(`on:${u.id}`, 1, { ttl: 60 })) await db.run(sql`UPDATE users SET seen = ${Date.now()} WHERE id = ${u.id}`);
+  if (r.pub && r.status === 'lobby' && Date.now() >= r.state.start) {
+    return change(code, (x) => {
+      if (x.status !== 'lobby' || !x.pub) return false;
+      while (x.state.players.length < QUICK_N) addBot(x.state.players);
+      begin(x);
+    });
+  }
   const now = Date.now(), i = r.status === 'play' ? actor(r.state) : -1, p = r.state.players[i];
   if (p && (p.bot || p.away ? now - r.at >= BOT_MS : now >= r.deadline)) r = await change(code, (x) => tick(x, Date.now()));
   return r;

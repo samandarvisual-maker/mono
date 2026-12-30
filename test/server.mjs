@@ -8,6 +8,10 @@ import act from '../tgcloud/endpoints/act.js';
 import poll from '../tgcloud/endpoints/poll.js';
 import me from '../tgcloud/endpoints/me.js';
 import top from '../tgcloud/endpoints/top.js';
+import meta from '../tgcloud/endpoints/meta.js';
+import remind from '../tgcloud/tasks/remind.js';
+import callback from '../tgcloud/handlers/callback_query.js';
+import * as M from '../tgcloud/lib/meta.js';
 import setup from '../tgcloud/endpoints/setup.js';
 import selftest from '../tgcloud/endpoints/selftest.js';
 import message from '../tgcloud/handlers/message.js';
@@ -56,7 +60,7 @@ while (v.status === 'play' && n++ < 5000) {
   v = await poll({ code, v: -1 }, A);
 }
 assert.equal(v.status, 'over'); assert(slept > 0);
-const t = await top({}, A); assert.equal(t.list.length, 2); assert.equal(t.list.reduce((a, r) => a + r.games, 0), 2);
+const t = await top({}, A); assert.equal(t.all.length, 2); assert.equal(t.week.length, 2); assert(t.week[0].pts > t.week[1].pts); assert(t.place >= 1); assert(!JSON.stringify(t).includes('"id"'));
 await fails(act({ code, a: { t: 'roll' } }, A), /tugagan/);
 assert.equal((await me({}, A)).room, '');
 // yana o'ynash: ketgan odam qolmaydi, xona egasi bor
@@ -71,8 +75,9 @@ await room({ op: 'join', code }, B); assert.equal((await poll({ code, v: -1 }, B
   let held = 0;
   for (let k = 0; k < 900 && !held; k++) {
     clock += 2000; let w = await poll({ code: cc, v: -1 }, C); if (w.status !== 'play') break;
-    const i = actor(w.state); if (i === w.me) w = await act({ code: cc, a: botMove(w.state, i) }, C);
-    if (w.state.log.at(-1).t === 'turn' && w.state.log.at(-2)?.t === 'event') { const rr = await R.load(cc); assert(rr.at >= clock + 10000 && w.left > 60000, 'voqea kutilmadi'); held = 1; }
+    const look = async () => { const l = w.state.log; if (l.slice(-4).some((e, q, z) => e.t === 'event' && z.slice(q + 1).every((x) => ['turn', 'pay', 'debt'].includes(x.t)))) { const rr = await R.load(cc); assert(rr.at >= clock + 10000 && w.left > 60000, 'voqea kutilmadi'); held = 1; } };
+    await look(); if (held) break;
+    const i = actor(w.state); if (i === w.me) { w = await act({ code: cc, a: botMove(w.state, i) }, C); if (w.status === 'play') await look(); }
   }
   assert(held, 'voqea chiqmadi'); await room({ op: 'leave', code: cc }, C);
 }
@@ -88,5 +93,36 @@ await room({ op: 'create', x: 0 }, B); // boshqa xona ochsa, eskisidan chiqadi
 r = await R.load(c2); assert.equal(r.status, 'over');
 await message({ chat: { id: 5, type: 'private' }, from: { first_name: 'Ali' }, text: `/start r_${c2}` });
 assert(sent.at(-1)[1].reply_markup.inline_keyboard[0][0].web_app.url.endsWith(`?room=${c2}`));
+// har kunlik sovg'a, vazifa, do'kon
+{
+  const D = U(44, 'Dono'), m0 = await me({}, D); assert.equal(m0.meta.gems, 100); assert.equal(m0.meta.q.ids.length, 3); assert.equal(m0.prize, null);
+  let g = (await meta({ op: 'claim' }, D)).meta; assert.equal(g.gems, 120); await fails(meta({ op: 'claim' }, D), /ertaga/);
+  clock += 86400e3; g = (await meta({ op: 'claim' }, D)).meta; assert.equal(g.gems, 150); assert.equal(g.streak, 2);
+  sent.length = 0; clock += 86400e3; await remind(); const note = sent.filter(([k, p]) => k === 'sendMessage' && p.chat_id === 44); assert.equal(note.length, 1); assert(note[0][1].text.includes('+40'));
+  await callback({ id: 'x', from: { id: 44 }, data: 'mute' }); sent.length = 0; await remind(); assert.equal(sent.length, 0);
+  clock += 86400e3 * 3; g = (await meta({ op: 'claim' }, D)).meta; assert.equal(g.streak, 1); assert.equal(g.gems, 170);
+  await fails(meta({ op: 'buy', kind: 'map', id: 'future' }, D), /gavhar kerak/); await fails(meta({ op: 'buy', kind: 'map', id: 'uz' }, D), /bor/); await fails(meta({ op: 'buy', kind: 'x', id: 'y' }, D), /yo'q/);
+  g = (await meta({ op: 'buy', kind: 'frame', id: 'gold' }, D)).meta; assert.equal(g.frame, 'gold'); assert.equal(g.gems, 70); await fails(meta({ op: 'wear', kind: 'frame', id: 'neon' }, D), /sotib/);
+  const q = g.q.ids[0]; await fails(meta({ op: 'quest', id: q }, D), /bajarilmagan/); await meta({ op: 'progress', add: { [q]: 9999 } }, D); await Promise.all([meta({ op: 'quest', id: q }, D), assert.rejects(meta({ op: 'quest', id: q }, D))]).catch(() => {});
+  g = (await meta({ op: 'progress', add: { win: 5, online: 1, gems: 1e6 } }, D)).meta; assert.equal(g.gems, 70 + M.QUESTS[q].g); assert(!g.q.p.win && !g.q.p.online);
+  const x1 = (await meta({ op: 'local', win: true, map: 'uz' }, D)); assert.equal(x1.out, 35); assert.equal((await meta({ op: 'local', win: true, map: 'uz' }, D)).out, 0);
+}
+// tez o'yin: ikki begona bitta xonaga tushadi, qolgani bot
+{
+  const D = U(44, 'Dono'), F = U(55, 'Farhod'); await me({}, F);
+  const [a, b] = [await room({ op: 'quick' }, D), await room({ op: 'quick' }, F)]; assert.equal(a.code, b.code); assert(a.pub); assert.equal(b.state.players.length, 2); assert.equal(b.state.players[0].frame, 'gold');
+  await fails(room({ op: 'bot', code: a.code }, D), /hozir boshlanadi/);
+  assert.equal((await poll({ code: a.code, v: -1 }, D)).status, 'lobby'); clock += 13000; const w = await Promise.all([poll({ code: a.code, v: -1 }, D), poll({ code: a.code, v: -1 }, F)]);
+  assert.equal(w[0].status, 'play'); assert.equal(w[0].state.players.length, 4); assert.equal(w[0].state.players.filter((p) => p.bot).length, 2);
+  const again = await room({ op: 'quick' }, U(66, 'Hech')); assert.notEqual(again.code, a.code); clock += 26000; assert.equal((await poll({ code: again.code, v: -1 }, U(66, 'Hech'))).status, 'play');
+  await room({ op: 'leave', code: a.code }, F); // Dono botlar bilan qoladi
+  await fails(room({ op: 'create', map: 'x', x: 0 }, D).then((r) => { assert.equal(r.state.map, 'uz'); throw new Error('ok'); }), /ok/);
+}
+// yangi hafta: o'tgan hafta mukofoti bir marta
+{
+  const before = (await me({}, A)).meta.gems; clock += 7 * 86400e3; const pts = (await db.get(sql`SELECT wpts, lpts, wk FROM users WHERE id = ${11}`)), n = await me({}, A);
+  if (pts.wk === M.weekOf(M.dayOf(clock)) - 1 && pts.wpts > 0) { assert(n.prize.place >= 1); assert.equal(n.meta.gems, before + n.prize.gems); }
+  assert.equal((await me({}, A)).prize, null); assert.equal((await top({}, A)).pts, 0);
+}
 clock += 5 * 86400e3; await cleanup(); assert.equal((await db.get(sql`SELECT count(*) AS c FROM rooms`)).c, 0);
 console.log(`server sinovi o'tdi: ${n} qadam, ${slept} marta uxlab qolish`);

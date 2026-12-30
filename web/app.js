@@ -1,21 +1,36 @@
 import * as E from '../tgcloud/lib/engine.js';
+import * as MP from '../tgcloud/lib/maps.js';
+import * as M from '../tgcloud/lib/meta.js';
 
-const { CELLS, GROUPS } = E;
+const { MAPS, MAP_KEYS } = MP;
+let CELLS = [], GROUPS = {}, mapKey = ''; // tanlangan xaritaning nom va belgilari, useMap() to'ldiradi
 const $ = (q) => document.querySelector(q);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const V = '/*VER*/'; // rasm va ovoz versiyasi, build qo'yadi
-const ico = (id, cls = '') => (id === 'house' || id === 'pips' ? `<svg class="ic ${cls}" viewBox="0 0 ${id === 'house' ? 12 : 16} 12" aria-hidden="true"><use href="#${id}"/></svg>` : `<img class="ic ${cls}" src="img/${id}.webp?v=${V}" alt="" draggable="false">`);
-const scene = `<img class="sc" src="img/scene.webp?v=${V}" alt="" draggable="false">`;
-// Odam: Telegram rasmi, bo'lmasa ismining bosh harfi. Bot: o'z donasi.
+const src = (id) => `img/${id.startsWith('e:') ? `e/${id.slice(2)}` : id}.webp?v=${V}`;
+const ico = (id, cls = '') => (id === 'house' || id === 'pips' ? `<svg class="ic ${cls}" viewBox="0 0 ${id === 'house' ? 12 : 16} 12" aria-hidden="true"><use href="#${id}"/></svg>` : `<img class="ic ${cls}" src="${src(id)}" alt="" draggable="false">`);
+const sceneOf = (k) => src(k === 'uz' ? 'scene' : `map_${k}`);
+const ICON = { luck: 'luck', chest: 'chest', tax: 'tax', start: 'start', jail: 'jail', rest: 'rest', gojail: 'gojail' };
+function useMap(k) {
+  if (!MAPS[k]) k = 'uz';
+  if (k === mapKey) return;
+  mapKey = k;
+  const m = MAPS[k];
+  CELLS = E.CELLS.map((c, i) => { const x = m.cells?.[i]; return { ...c, name: x?.name || c.name, icon: x?.icon || c.icon || (c.g ? `c${i}` : ICON[c.k]) }; });
+  GROUPS = Object.fromEntries(Object.entries(E.GROUPS).map(([g, v]) => [g, { ...v, name: m.sets?.[g] || v.name }]));
+  const b = document.body;
+  b.dataset.map = k; b.style.setProperty('--tile', m.bg); b.style.setProperty('--frame', m.frame); b.style.setProperty('--acc', m.acc);
+  if (tg) { safe(() => tg.setHeaderColor(m.bg)); safe(() => tg.setBackgroundColor(m.bg)); safe(() => tg.setBottomBarColor(m.bg)); }
+}
+// Odam: Telegram rasmi, bo'lmasa ismining bosh harfi. Bot ham harf bilan.
 const letter = (n) => ([...String(n).trim()].find((c) => /[\p{L}\p{N}]/u.test(c)) || '?').toUpperCase();
-const portrait = (p, badge = true) => (p.bot ? ico('p' + p.piece) : `<span class="av" style="--c:${COLORS[p.piece ?? 0]}"><b>${esc(letter(p.name))}</b>${/^https:\/\//.test(p.photo || '') ? `<img src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer" draggable="false">` : ''}${badge && p.piece !== undefined ? ico('p' + p.piece, 'bd') : ''}</span>`);
-document.addEventListener('error', (e) => { if (e.target.matches?.('.av>img:not(.bd)')) e.target.remove(); }, true); // rasm ochilmasa harf qoladi
+const portrait = (p) => `<span class="av ${p.frame ? `fr fr-${p.frame}` : ''} ${p.bot ? 'bt' : ''}" style="--c:${COLORS[p.piece ?? 0]}"><b>${esc(letter(p.name))}</b>${/^https:\/\//.test(p.photo || '') ? `<img src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer" draggable="false">` : ''}</span>`;
+document.addEventListener('error', (e) => { if (e.target.matches?.('.av>img')) e.target.remove(); }, true); // rasm ochilmasa harf qoladi
 const coin = (n) => `<span class="coin">${ico('coin')}${Math.round(n)}</span>`;
 const COLORS = ['#2166d1', '#4a4f63', '#c21f3a', '#d07a12', '#8c9a10', '#8a3fb0'];
-const PIECES = ['Choynak', 'Do\'ppi', 'Anor', 'Non', 'Qovun', 'Varrak'];
+const TINTS = ['Ko\'k', 'Kulrang', 'Qizil', 'To\'q sariq', 'Yashil', 'Binafsha'];
 const EMOTES = ['😂', '😎', '😱', '😭', '👏', '🔥', '🙏', '🤝'];
-const ICON = { luck: 'luck', chest: 'chest', tax: 'tax', start: 'start', jail: 'jail', rest: 'rest', gojail: 'gojail' };
 const LIMITS = [[20, '20 aylana'], [30, '30 aylana'], [0, 'Oxirigacha']];
 const RULES = ['Zar tashlab yuring. Startdan o\'tsangiz, 200 tanga olasiz.', 'Bo\'sh shaharga tushsangiz, sotib oling. Olmasangiz, auksionga chiqadi.', 'Birovning mulkiga tushsangiz, ijara to\'laysiz.', 'Bir rangdagi hamma shahar sizniki bo\'lsa, ijara ikki baravar bo\'ladi va uy qurasiz: 4 ta uy, keyin saroy.', 'Juft tushsa, yana yurasiz. Ketma-ket uch marta juft tushsa, zindonga ketasiz.', 'Zindondan 50 tanga, ozodlik qog\'ozi yoki juft zar bilan chiqasiz.', 'Pul yetmasa, uylarni yarim narxda soting yoki mulkni garovga qo\'ying.', 'Navbatingizda boshqalar bilan mulk ayirboshlang.', '3, 5, 7, 10, 13, 15... aylanalarda voqea bo\'ladi: kimdir yutadi, kimdir zarar ko\'radi.', 'Pul kerak bo\'lsa, bankdan yoki o\'yinchidan foizga qarz oling. Har navbatda foiz qo\'shiladi.', 'Oxirida qolgan odam yutadi. Aylana cheklangan bo\'lsa, eng boy odam yutadi.'];
 
@@ -25,7 +40,6 @@ const online = !!tg?.Serverless;
 const safe = (f) => { try { return f(); } catch { return undefined; } };
 if (tg) {
   safe(() => tg.ready()); safe(() => tg.expand()); safe(() => tg.disableVerticalSwipes()); safe(() => tg.lockOrientation());
-  safe(() => tg.setHeaderColor('#0b7c85')); safe(() => tg.setBackgroundColor('#0b7c85')); safe(() => tg.setBottomBarColor('#0b7c85'));
   safe(() => tg.BackButton.onClick(goBack));
 }
 const haptic = (t) => safe(() => (t === 'win' ? tg?.HapticFeedback.notificationOccurred('success') : t === 'bad' ? tg?.HapticFeedback.notificationOccurred('error') : tg?.HapticFeedback.impactOccurred(t)));
@@ -74,39 +88,144 @@ const mine = () => { const i = actorIdx(); return i >= 0 && !busy && (mode === '
 const myIdx = () => (mode === 'online' ? room.me : !S.players[S.cur].bot ? S.cur : S.players.findIndex((p) => !p.bot && !p.out));
 
 function show(name) {
+  if (name !== 'game') flushTally();
   screen = name; closeSheet(); endEvent?.();
-  safe(() => (name === 'home' ? tg?.BackButton.hide() : tg?.BackButton.show()));
+  safe(() => (name === 'home' && tab === 'home' ? tg?.BackButton.hide() : tg?.BackButton.show()));
   safe(() => (name === 'game' ? tg?.enableClosingConfirmation() : tg?.disableClosingConfirmation()));
+  if (name === 'home') useMap(sel); else if (name === 'lobby') useMap(room.state.map);
   ({ home, setup, lobby: lobbyView, game: gameView })[name]();
 }
 function goBack() {
   if (sheet) return sheet.kind === 'over' ? leaveGame() : closeSheet();
   if (screen === 'game') return openSheet('menu');
   if (screen === 'lobby') return DO.leaveRoom();
+  if (screen === 'home' && tab !== 'home') return DO.tab('home');
   show('home');
 }
 
-// --- Bosh ekran
+// --- Men: gavhar, vazifa, daraja. Telegramda serverda, brauzerda shu telefonning o'zida saqlanadi
+const day = () => M.dayOf(Date.now());
+let own = null; // brauzerdagi hisob
+const meta = () => { if (user?.meta) return M.today(user.meta, day(), user.id); own ||= { ...M.fresh(), ...store.get('meta', {}) }; return M.today(own, day(), 0); };
+const mapOpen = (k) => M.owns(meta(), 'map', k, day());
+async function metaDo(op, x = {}) {
+  if (online) { const r = await call('meta', { op, ...x }); if (r.meta) user.meta = r.meta; if (r.mute !== undefined) user.mute = r.mute; return r.out; }
+  const m = meta(), d = day();
+  const out = { claim: () => M.claim(m, d), quest: () => M.claimQuest(m, x.id), buy: () => M.buy(m, x.kind, x.id, d) && 0, wear: () => M.wear(m, x.kind, x.id, d), progress: () => M.progress(m, x.add), local: () => M.gameDone(m, { win: x.win, online: false, map: x.map }) }[op]();
+  store.set('meta', m);
+  return out;
+}
+// O'yin davomida vazifalar uchun hisob: mening yurishlarim
+let tally = {}, gain = null;
+const meIn = () => (mode === 'online' ? room?.me ?? -1 : S.players.findIndex((p) => !p.bot));
+function count(e) {
+  const i = meIn(), add = (k, n = 1) => { tally[k] = (tally[k] || 0) + n; };
+  if (i < 0) return;
+  if (e.t === 'event') add('event');
+  if (e.t === 'deal' && (e.p === i || e.to === i)) add('deal');
+  if (e.t === 'pay' && e.why === 'rent' && e.to === i) add('rent', e.amt);
+  if (['buy', 'won', 'deal'].includes(e.t) && (e.p === i || e.to === i)) { const n = 'ABCDEFG'.split('').filter((g) => E.groupOf(g).every((p) => S.own[p] === i)).length; if (n > (tally.sets || 0)) { add('set', n - (tally.sets || 0)); tally.sets = n; } }
+  if (e.p !== i) return;
+  if (e.t === 'buy' || (e.t === 'won' && e.amt)) add('buy');
+  if (e.t === 'build') add(e.lv === 5 ? 'palace' : 'build');
+  if (e.t === 'roll' && e.d[0] === e.d[1]) add('dbl');
+}
+function flushTally() {
+  const { sets, ...add } = tally;
+  tally = sets ? { sets } : {};
+  if (Object.keys(add).length && (user || !online)) metaDo('progress', { add }).catch(() => {});
+}
+async function finishGame() { // natija oynasidagi mukofot
+  if (gain?.n === S.n) return;
+  const i = meIn(), place = S.rank.indexOf(i), people = S.players.filter((p) => !p.bot).length, mineG = gain = { n: S.n, xp: 0, pts: 0 };
+  flushTally();
+  try {
+    if (mode === 'online') { mineG.pts = M.leaguePts(place, people); mineG.xp = M.onlineXp(place); await wait(700); if (user) Object.assign(user, await call('me')); } else mineG.xp = await metaDo('local', { win: place === 0, map: S.opts.map });
+  } catch { /* internet yo'q, mukofot keyin */ }
+  if (sheet?.kind === 'over') drawSheet();
+}
+
+// --- Bosh ekran: to'rtta bo'lim
+let tab = 'home', sel = store.get('map', 'uz'), topTab = 'week', topData = null;
+const e3 = (n, cls = '') => ico(`e:${n}`, cls);
+const ICONS_USED = ['e:gem-stone', 'e:house', 'e:bullseye', 'e:shopping-bags', 'e:trophy', 'e:wrapped-gift', 'e:busts-in-silhouette', 'e:robot', 'e:gear', 'e:locked', 'e:fire', 'e:1st-place-medal', 'e:2nd-place-medal', 'e:3rd-place-medal', 'e:crown', 'e:game-die', 'e:mobile-phone', 'e:check-mark-button', 'e:world-map', 'e:glowing-star', 'e:bell'];
+setTimeout(() => ICONS_USED.forEach((i) => { new Image().src = src(i); }), 1500);
+const gems = (n) => `<span class="gem">${e3('gem-stone')}${n}</span>`;
+const myFace = () => portrait({ name: user?.name || store.get('name', 'Men'), photo: user?.photo, piece: 0, frame: meta().frame });
+const mapState = (k) => (!MAPS[k].price ? '' : meta().own.includes(`map:${k}`) ? '' : M.mapOfDay(day()) === k ? 'today' : 'lock');
+const ready = () => meta().q.ids.filter((q) => (meta().q.p[q] || 0) >= M.QUESTS[q].n && !meta().q.got.includes(q)).length + (M.canClaim(meta(), day()) ? 1 : 0) + (meta().q.got.length === 3 && !meta().q.chest ? 1 : 0);
+
 function home() {
-  const saved = store.get('game', null), back = user?.room || (saved ? 'local' : '');
-  $('#screen').innerHTML = `<div class="home"><div class="hero">${scene}<h1>Manapoliya</h1></div>
-  <div class="menu">${back ? `<button class="go big" data-do="${back === 'local' ? 'resume' : 'rejoin'}">O'yinni davom ettirish<small>${back === 'local' ? `${saved.round}-aylana, ${saved.players.length} o'yinchi` : `Onlayn xona ${esc(back)}`}</small></button>` : ''}
-  <button class="${back ? 'white' : 'go'} big" data-do="online">Do'stlar bilan onlayn<small>Havola yuborasiz, ular kiradi</small></button>
-  <button class="gold big" data-do="bots">Botlarga qarshi</button>
-  <button class="white big" data-do="hot">Bitta telefonda birga</button>
-  <div class="two"><button class="white" data-do="top">Reyting</button><button class="white" data-do="rules">Qoidalar</button></div></div></div>`;
+  const m = meta(), lv = M.levelOf(m.xp), lo = M.xpFor(lv), hi = M.xpFor(lv + 1), n = ready();
+  $('#screen').innerHTML = `<div class="shell"><img class="wall" src="${sceneOf(sel)}" alt=""><header class="hud"><button class="me" data-do="settings" aria-label="Profil va sozlamalar">${myFace()}<em>${lv}</em></button><div class="lv"><b>${esc(user?.name || store.get('name', 'O\'yinchi'))}</b><i><u style="width:${Math.round((m.xp - lo) / (hi - lo) * 100)}%"></u></i><span>${M.titleOf(lv)}</span></div><button class="gemb" data-do="tab:shop">${gems(m.gems)}</button><button class="cog" data-do="settings" aria-label="Sozlamalar">${e3('gear')}</button></header>
+  <div class="tabv" id="tabv">${TABS[tab]()}</div>
+  <nav class="tabs">${[['home', 'house', 'O\'yin'], ['quests', 'bullseye', 'Vazifalar'], ['shop', 'shopping-bags', 'Do\'kon'], ['top', 'trophy', 'Liga']].map(([k, i, t]) => `<button class="${tab === k ? 'on' : ''}" data-do="tab:${k}">${e3(i)}${t}${k === 'quests' && n ? `<em>${n}</em>` : ''}</button>`).join('')}</nav></div>`;
+  if (tab === 'home') carousel();
+}
+function carousel() {
+  const c = $('.maps'), i = MAP_KEYS.indexOf(sel);
+  c.scrollLeft = c.children[i].offsetLeft - (c.clientWidth - c.children[i].clientWidth) / 2;
+  let t;
+  c.onscroll = () => { clearTimeout(t); t = setTimeout(() => {
+    const mid = c.scrollLeft + c.clientWidth / 2, k = MAP_KEYS[[...c.children].reduce((b, x, j) => (Math.abs(x.offsetLeft + x.clientWidth / 2 - mid) < Math.abs(c.children[b].offsetLeft + c.children[b].clientWidth / 2 - mid) ? j : b), 0)];
+    if (k !== sel) { pickMap(k); beep('tap'); haptic('light'); }
+  }, 90); };
+}
+function pickMap(k) {
+  sel = k; store.set('map', k); useMap(k);
+  if (screen !== 'home') return;
+  $('.wall').src = sceneOf(k);
+  document.querySelectorAll('.maps>*').forEach((x, j) => x.classList.toggle('on', MAP_KEYS[j] === k));
+  document.querySelectorAll('.dots i').forEach((x, j) => x.classList.toggle('on', MAP_KEYS[j] === k));
+}
+const playMap = () => (mapOpen(sel) ? sel : M.mapOfDay(day()));
+const mapCard = (k) => { const m = MAPS[k], st = mapState(k); return `<button class="mcard ${k === sel ? 'on' : ''}" data-do="map:${k}"><img src="${sceneOf(k)}" alt="" draggable="false"><span class="tag">${esc(m.genre)}</span>${st === 'today' ? '<span class="tag free">Bugun bepul</span>' : st === 'lock' ? `<span class="tag lock">${gems(m.price)}</span>` : ''}<span class="cap"><b>${esc(m.name)}</b><small>${esc(m.line)}</small></span></button>`; };
+const TABS = {
+  home() {
+    const saved = store.get('game', null), back = user?.room ? 'rejoin' : saved ? 'resume' : '', m = meta(), gift = M.canClaim(m, day()), done = m.q.got.length;
+    return `<div class="start"><h1>Manapoliya</h1><div class="maps">${MAP_KEYS.map(mapCard).join('')}</div><div class="dots">${MAP_KEYS.map((k) => `<i class="${k === sel ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="acts">${back ? `<button class="cont" data-do="${back}">${e3('game-die')}<span><b>Davom ettirish</b><small>${back === 'rejoin' ? 'Onlayn o\'yiningiz kutyapti' : `${saved.round}-aylanada to'xtagan`}</small></span></button>` : ''}
+    <button class="play" data-do="quick"><b>O'YNASH</b><small>${online ? (user?.on > 1 ? `Hozir ${user.on} kishi onlayn` : 'Onlayn raqib o\'zi topiladi') : 'Onlayn raqiblar bilan'}</small></button>
+    <div class="duo"><button data-do="online">${e3('busts-in-silhouette')}Do'stlar bilan</button><button data-do="bots">${e3('robot')}Botlarga qarshi</button></div>
+    <div class="tiles"><button class="${gift ? 'hot' : ''}" data-do="gift">${e3('wrapped-gift')}<b>${gift ? 'Sovg\'a!' : 'Olindi'}</b><small>${m.streak ? `${m.streak}-kun` : 'Har kuni'}</small></button><button data-do="tab:quests">${e3('bullseye')}<b>${done} / 3</b><small>Vazifalar</small></button><button data-do="tab:top">${e3('trophy')}<b>${user?.wpts || 0}</b><small>Liga</small></button></div></div></div>`;
+  },
+  quests() {
+    const m = meta(), d = day(), k = MAPS[M.mapOfDay(d)];
+    return `<div class="pane"><section class="panel"><h2>Kunlik sovg'a</h2>${giftGrid()}<button class="gold big" data-do="claim" ${M.canClaim(m, d) ? '' : 'disabled'}>${M.canClaim(m, d) ? `Olish: +${M.GIFTS[M.nextGift(m, d)]}` : 'Ertaga yana keling'}</button></section>
+    <section class="panel"><h2>Bugungi vazifalar</h2>${m.q.ids.map((q) => { const x = M.QUESTS[q], p = Math.min(m.q.p[q] || 0, x.n), got = m.q.got.includes(q), ok = p >= x.n; return `<div class="quest ${got ? 'got' : ''}"><div><b>${esc(x.x)}</b><i><u style="width:${p / x.n * 100}%"></u></i><small>${p} / ${x.n}</small></div>${got ? e3('check-mark-button') : `<button class="${ok ? 'go' : ''}" data-do="quest:${q}" ${ok ? '' : 'disabled'}>${gems(`+${x.g}`)}</button>`}</div>`; }).join('')}
+    <div class="quest chest"><div><b>Uchalasi uchun sandiq</b><i><u style="width:${m.q.got.length / 3 * 100}%"></u></i><small>${m.q.got.length} / 3</small></div>${m.q.chest ? e3('check-mark-button') : `<button class="${m.q.got.length === 3 ? 'go' : ''}" data-do="quest:chest" ${m.q.got.length === 3 ? '' : 'disabled'}>${gems(`+${M.CHEST}`)}</button>`}</div></section>
+    <section class="panel day" data-do="todayMap"><img src="${sceneOf(M.mapOfDay(d))}" alt=""><div><small>Bugungi bepul xarita</small><h2>${esc(k.name)}</h2><p>Ertaga boshqasi ochiladi</p></div></section></div>`;
+  },
+  shop() {
+    const m = meta(), d = day(), it = (kind, id, name, price, pic) => { const has = M.owns(m, kind, id, d) && (kind !== 'map' || mapState(id) !== 'today'), on = m[kind] === id; return `<div class="item">${pic}<b>${esc(name)}</b>${kind === 'map' && has ? '<small>Ochiq</small>' : has ? `<button class="${on ? 'on' : ''}" data-do="wear:${kind}:${on ? '' : id}">${on ? 'Taqilgan' : 'Taqish'}</button>` : `<button class="${m.gems >= price ? 'gold' : ''}" data-do="buy:${kind}:${id}">${gems(price)}</button>`}</div>`; };
+    const face = (f) => `<span class="pic">${portrait({ name: user?.name || 'Men', photo: user?.photo, piece: 0, frame: f })}</span>`;
+    return `<div class="pane"><section class="panel"><h2>Xaritalar</h2><div class="shelf wide">${MAP_KEYS.filter((k) => MAPS[k].price).map((k) => it('map', k, MAPS[k].name, MAPS[k].price, `<img class="mp" src="${sceneOf(k)}" alt="">`)).join('')}</div></section>
+    <section class="panel"><h2>Rasm ramkasi</h2><p class="note">Hamma o'yinda sizni shu ramkada ko'radi.</p><div class="shelf">${Object.entries(M.FRAMES).map(([k, [n, p]]) => it('frame', k, n, p, face(k))).join('')}</div></section>
+    <section class="panel"><h2>Zarlar</h2><div class="shelf">${Object.entries(M.DICE).map(([k, [n, p]]) => it('dice', k, n, p, `<span class="pic dc-${k}"><span class="flat">${pips(5)}</span></span>`)).join('')}</div></section><p class="note mid0">Gavhar faqat o'ynab yig'iladi, pulga sotilmaydi.</p></div>`;
+  },
+  top() {
+    const d = topData, list = d?.[topTab] || [], medal = ['1st', '2nd', '3rd'];
+    return `<div class="pane"><section class="panel"><div class="chips"><button class="${topTab === 'week' ? 'on' : ''}" data-do="topTab:week">Shu hafta</button><button class="${topTab === 'all' ? 'on' : ''}" data-do="topTab:all">Hamma vaqt</button></div>
+    ${topTab === 'week' ? `<p class="note">Dushanbagacha ${M.weekEnds(day())} kun. Mukofot: 1-o'rin ${M.LEAGUE[0][1]}, 2-3 o'rin ${M.LEAGUE[1][1]}, 10 gacha ${M.LEAGUE[2][1]}, 50 gacha ${M.LEAGUE[3][1]} gavhar.</p>` : ''}
+    ${!online ? '<p>Liga Telegram botning ichida ishlaydi.</p>' : !d ? '<p class="note">Yuklanyapti…</p>' : list.length ? `<div>${list.map((p, k) => `<div class="rank ${p.me ? 'me' : ''}">${k < 3 ? e3(`${medal[k]}-place-medal`, 'md') : `<b>${k + 1}</b>`}<span class="rf">${portrait({ ...p, piece: k % 6 })}</span><span><b>${esc(p.name)}</b><small>${p.lv}-daraja, ${p.wins} g'alaba</small></span><b>${p.pts}</b></div>`).join('')}</div>${topTab === 'week' && d.place > 50 ? `<p>Sizning o'rningiz: <b>${d.place}</b></p>` : ''}` : '<p>Bu hafta hali hech kim yo\'q. Bitta onlayn o\'yin o\'ynang va birinchi bo\'ling!</p>'}</section></div>`;
+  },
+};
+function giftGrid() {
+  const m = meta(), d = day(), k = M.nextGift(m, d), can = M.canClaim(m, d);
+  return `<div class="gifts">${M.GIFTS.map((g, i) => `<div class="${i < k || (i === k && !can) ? 'got' : i === k ? 'now' : ''}"><small>${i + 1}-kun</small>${e3(i === 6 ? 'wrapped-gift' : 'gem-stone')}<b>+${g}</b></div>`).join('')}</div>`;
 }
 
 // --- Yangi mahalliy o'yin
 const BOTS = ['Zokir', 'Malika', 'Hoji bobo', 'Nodira', 'Usta', 'Laylo'];
 let limit = store.get('limit', 30);
-const freePiece = () => PIECES.findIndex((_, k) => !seats.some((s) => s.piece === k));
+const freePiece = () => TINTS.findIndex((_, k) => !seats.some((s) => s.piece === k));
 function addSeat(bot, name) { seats.push({ bot, name: name || (bot ? BOTS.find((n) => !seats.some((s) => s.name === n)) : `${seats.filter((s) => !s.bot).length + 1}-o'yinchi`), piece: freePiece() }); }
 function limits(cur) { return `<div class="box"><h3>O'yin uzunligi</h3><div class="chips">${LIMITS.map(([v, t]) => `<button class="${v === cur ? 'on' : ''}" data-do="limit:${v}">${t}</button>`).join('')}</div><p class="note">${cur ? 'Aylana tugaganda eng boy odam yutadi.' : 'Bitta odam qolguncha davom etadi.'}</p></div>`; }
+const mapRow = (cur, can = true) => `<div class="box"><h3>Xarita</h3><div class="mrowx">${MAP_KEYS.filter((k) => can || k === cur).map((k) => `<button class="${k === cur ? 'on' : ''}" data-do="useMap:${k}" ${can ? '' : 'disabled style="opacity:1"'}><img src="${sceneOf(k)}" alt=""><b>${esc(MAPS[k].name)}</b>${mapOpen(k) ? '' : e3('locked', 'lk')}</button>`).join('')}</div></div>`;
 function setup() {
-  $('#screen').innerHTML = `<div class="page"><div class="bar"><button data-do="home" aria-label="Orqaga">‹</button><h2>Yangi o'yin</h2></div>
-  <div class="box"><h3>O'yinchilar</h3>${seats.map((s, i) => `<div class="seat"><button class="pc" data-do="piece:${i}" style="background:${COLORS[s.piece]}" aria-label="Donani almashtirish: ${PIECES[s.piece]}">${ico('p' + s.piece)}</button><input id="name${i}" data-name="${i}" maxlength="14" value="${esc(s.name)}" aria-label="Ism"><button data-do="kind:${i}">${s.bot ? 'Bot' : 'Odam'}</button><button class="x" data-do="drop:${i}" aria-label="O'chirish" ${seats.length < 3 ? 'disabled' : ''}>×</button></div>`).join('')}
-  <div class="chips"><button data-do="add:0" ${seats.length > 5 ? 'disabled' : ''}>+ Odam</button><button data-do="add:1" ${seats.length > 5 ? 'disabled' : ''}>+ Bot</button></div><p class="note">Donani almashtirish uchun rasmiga bosing.</p></div>
+  $('#screen').innerHTML = `<div class="page"><div class="bar"><button data-do="home" aria-label="Orqaga">‹</button><h2>Yangi o'yin</h2></div>${mapRow(playMap())}
+  <div class="box"><h3>O'yinchilar</h3>${seats.map((s, i) => `<div class="seat"><button class="pc" data-do="piece:${i}" aria-label="Rangni almashtirish: ${TINTS[s.piece]}">${portrait(s)}</button><input id="name${i}" data-name="${i}" maxlength="14" value="${esc(s.name)}" aria-label="Ism"><button data-do="kind:${i}">${s.bot ? 'Bot' : 'Odam'}</button><button class="x" data-do="drop:${i}" aria-label="O'chirish" ${seats.length < 3 ? 'disabled' : ''}>×</button></div>`).join('')}
+  <div class="chips"><button data-do="add:0" ${seats.length > 5 ? 'disabled' : ''}>+ Odam</button><button data-do="add:1" ${seats.length > 5 ? 'disabled' : ''}>+ Bot</button></div><p class="note">Yoningizda do'stingiz bormi? <b>+ Odam</b> bosing va bitta telefonda navbat bilan o'ynang.</p></div>
   ${limits(limit)}<button class="go big" data-do="startLocal">Boshlash</button></div>`;
 }
 
@@ -114,27 +233,35 @@ function setup() {
 const inviteLink = () => (user.bot.main ? `https://t.me/${user.bot.name}?startapp=${room.code}` : `https://t.me/${user.bot.name}?start=r_${room.code}`);
 function lobbyView() {
   const { state: s, host, me, code } = room;
+  if (room.pub) { // raqib qidirish
+    const n = s.players.length;
+    $('#screen').innerHTML = `<div class="hunt"><img class="wall" src="${sceneOf(s.map)}" alt=""><button class="hx" data-do="leaveRoom" aria-label="Bekor qilish">×</button><h2>Raqib qidiryapmiz</h2><p>${esc(MAPS[s.map].name)} xaritasi, 20 aylana</p>
+    <div class="radar"><i></i><i></i><i></i><span class="c">${portrait(s.players[me] || s.players[0])}</span>${[0, 1, 2].map((k) => { const p = s.players.filter((_, i) => i !== me)[k]; return `<span class="o o${k} ${p ? 'in' : ''}">${p ? portrait(p) : '<b>?</b>'}</span>`; }).join('')}</div>
+    <h3>${n > 1 ? `${n - 1} raqib topildi!` : 'Hozircha birinchi sizsiz'}</h3><p>O'yin <b id="huntT">${Math.ceil(Math.max(0, endAt - Date.now()) / 1000)}</b> soniyadan keyin boshlanadi. Bo'sh joylarni botlar egallaydi.</p></div>`;
+    return;
+  }
   $('#screen').innerHTML = `<div class="page"><div class="bar"><button data-do="leaveRoom" aria-label="Chiqish">‹</button><h2>Xona</h2></div>
   <div class="box code"><span class="note">Xona kodi</span><b>${code}</b><button class="go big" data-do="share">Do'stlarni chaqirish</button><button data-do="copy">Havolani nusxalash</button></div>
-  <div class="box"><h3>O'yinchilar: ${s.players.length} / 6</h3>${s.players.map((p, i) => `<div class="seat"><button class="pc" ${i === me ? 'data-do="myPiece"' : 'tabindex="-1"'} style="background:${COLORS[p.piece]}" aria-label="${PIECES[p.piece]}">${portrait(p)}</button><b>${esc(p.name)}${i === me ? ' (siz)' : ''}</b><span class="note">${p.bot ? 'bot' : p.host ? 'xona egasi' : ''}</span>${host && i !== me ? `<button class="x" data-do="kick:${i}" aria-label="Chiqarish">×</button>` : '<span></span>'}</div>`).join('')}
-  ${host && s.players.length < 6 ? '<button data-do="roomBot">+ Bot qo\'shish</button>' : ''}<p class="note">Donangizni almashtirish uchun rasmiga bosing.</p></div>
+  <div class="box"><h3>O'yinchilar: ${s.players.length} / 6</h3>${s.players.map((p, i) => `<div class="seat"><button class="pc" ${i === me ? 'data-do="myPiece"' : 'tabindex="-1"'} aria-label="${TINTS[p.piece]}">${portrait(p)}</button><b>${esc(p.name)}${i === me ? ' (siz)' : ''}</b><span class="note">${p.bot ? 'bot' : p.host ? 'xona egasi' : p.lv ? `${p.lv}-daraja` : ''}</span>${host && i !== me ? `<button class="x" data-do="kick:${i}" aria-label="Chiqarish">×</button>` : '<span></span>'}</div>`).join('')}
+  ${host && s.players.length < 6 ? '<button data-do="roomBot">+ Bot qo\'shish</button>' : ''}<p class="note">Rangingizni almashtirish uchun rasmingizga bosing.</p></div>${mapRow(s.map || 'uz', host)}
   ${host ? `${limits(s.limit)}<button class="go big" data-do="startRoom" ${s.players.length < 2 ? 'disabled' : ''}>${s.players.length < 2 ? 'Do\'st kutilyapti' : 'Boshlash'}</button>` : '<p class="dark">Xona egasi boshlashini kutyapmiz. Oynani yopmang.</p>'}</div>`;
 }
+setInterval(() => { const e = $('#huntT'); if (e) e.textContent = Math.ceil(Math.max(0, endAt - Date.now()) / 1000); }, 250);
 
 // --- Taxta
 const SIDE = (i) => (i % 16 === 0 || i === 10 || i === 26 ? 'corner' : i < 10 ? 'L' : i < 16 ? 'T' : i < 26 ? 'R' : 'B');
 const SPOT = (i) => (i <= 10 ? [11 - i, 1] : i <= 16 ? [1, i - 9] : i <= 26 ? [i - 15, 7] : [11, 33 - i]);
 const W = [1.36, 1, 1, 1, 1, 1, 1.36], H = [1.18, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.18];
 const mid = (a, k) => { const t = a.reduce((x, y) => x + y); let s = 0; for (let j = 0; j < k; j++) s += a[j]; return (s + a[k] / 2) / t * 100; };
-const XY = CELLS.map((_, i) => { const [r, c] = SPOT(i); return [mid(W, c - 1), mid(H, r - 1)]; });
+const XY = E.CELLS.map((_, i) => { const [r, c] = SPOT(i); return [mid(W, c - 1), mid(H, r - 1)]; });
 const gcol = (p) => (CELLS[p].g ? GROUPS[CELLS[p].g].color : CELLS[p].k === 'hub' ? '#3d4659' : '#0c7f92');
 
 function gameView() {
   $('#screen').innerHTML = `<div class="game"><div class="people" id="people"></div>
   <div class="wrap"><div class="board">${CELLS.map((c, i) => { const [r, k] = SPOT(i), side = SIDE(i); return `<button class="cell ${side}" id="c${i}" style="grid-area:${r}/${k}" data-do="deed:${i}"></button>`; }).join('')}
-  <div class="mid">${scene}<div class="logo">Manapoliya</div><div class="round" id="round"></div><div class="dice" aria-hidden="true">${[0, 1].map((k) => `<div class="die" id="d${k}">${[1, 2, 3, 4, 5, 6].map(pips).join('')}</div>`).join('')}</div><div class="say" id="say" role="status"></div><div class="pop" id="pop"></div></div>
+  <div class="mid"><img class="sc" src="${sceneOf(mapKey)}" alt="" draggable="false"><div class="logo">${esc(mapKey === 'uz' ? 'Manapoliya' : MAPS[mapKey].name)}</div><div class="round" id="round"></div><div class="dice dc-${meta().dice}" aria-hidden="true">${[0, 1].map((k) => `<div class="die" id="d${k}">${[1, 2, 3, 4, 5, 6].map(pips).join('')}</div>`).join('')}</div><div class="say" id="say" role="status"></div><div class="pop" id="pop"></div></div>
   <div id="men"></div></div></div><div class="dock" id="dock"></div></div>`;
-  $('#men').innerHTML = S.players.map((p, i) => `<div class="man" id="m${i}" style="--c:${col(i)}">${portrait(p, false)}</div>`).join('');
+  $('#men').innerHTML = S.players.map((p, i) => `<div class="man" id="m${i}" style="--c:${col(i)}">${portrait(p)}</div>`).join('');
   turnDice(face, false); syncAll();
 }
 const PIP = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
@@ -159,7 +286,7 @@ function drawCells() {
     e.dataset.key = key;
     e.classList.toggle('mort', !!S.mort[i]);
     e.style.cssText += `;--g:${c.price ? gcol(i) : 'none'};--bg:${o >= 0 ? `color-mix(in srgb,${col(o)} 24%,#fff)` : c.price ? '#fff' : '#fff3d9'};--o:${o >= 0 ? col(o) : 'none'}`;
-    const img = c.g ? 'c' + i : c.icon || ICON[c.k];
+    const img = c.icon;
     e.innerHTML = `${img ? ico(img) : ''}<span>${esc(c.name)}</span>${small ? `<small>${small}</small>` : ''}${c.price ? `<u>${lv === 5 ? ico('pips', 'pal') : ico('house').repeat(lv)}</u>` : ''}${o >= 0 ? '<em></em>' : ''}${boost ? `<q>×${boost}</q>` : ''}`;
     e.setAttribute('aria-label', `${c.name}${c.price ? `, ${o >= 0 ? `egasi ${nm(o)}, ijara` : 'narxi'} ${small}` : ''}`);
   });
@@ -208,7 +335,7 @@ function deed(i, o = S.own[i]) {
   if (c.g) rows = [['Ijara', 0], ['Rang to\'liq', 0, 2], ['1 uy', 1], ['2 uy', 2], ['3 uy', 3], ['4 uy', 4], ['Saroy', 5]].map(([t, l, x]) => row(t, coin(E.cityRent(i, l) * (x || 1)), o >= 0 && l === lv && (l > 0 || !!x === full))).join('') + row('Uy qurish', coin(E.buildCost(i)));
   else if (c.k === 'hub') rows = [1, 2, 3, 4].map((k) => row(`${k} ta bekat`, coin(25 * 2 ** (k - 1)), n === k)).join('');
   else rows = row('1 ta korxona', '<b>zar × 4</b>', n === 1) + row('2 ta korxona', '<b>zar × 10</b>', n === 2);
-  return `<article class="deed ${c.g === 'F' ? 'yel' : ''}" style="--g:${gcol(i)}"><header>${ico(c.icon || 'c' + i)}<h3>${esc(c.name)}</h3><span>${c.g ? esc(GROUPS[c.g].name) : c.k === 'hub' ? 'Bekat' : 'Korxona'}</span></header><ul>${rows}${row('<b>Narxi</b>', coin(c.price))}</ul></article>`;
+  return `<article class="deed ${c.g === 'F' ? 'yel' : ''}" style="--g:${gcol(i)}"><header>${ico(c.icon)}<h3>${esc(c.name)}</h3><span>${c.g ? esc(GROUPS[c.g].name) : c.k === 'hub' ? 'Bekat' : 'Korxona'}</span></header><ul>${rows}${row('<b>Narxi</b>', coin(c.price))}</ul></article>`;
 }
 
 function paint() { // hammasini S bo'yicha chizadi
@@ -259,6 +386,7 @@ async function playEvent(e, my) {
   const n = e.p >= 0 ? nm(e.p) : '', c = e.pos >= 0 ? CELLS[e.pos].name : '', me = mode === 'online' ? e.p === room.me : e.p >= 0 && !S.players[e.p].bot;
   others = e.p >= 0 && !me && !(['pay', 'deal', 'offer', 'out'].includes(e.t) && e.to >= 0 && (mode === 'online' ? e.to === room.me : !S.players[e.to].bot));
   if (e.t !== 'card') setPop('');
+  count(e);
   switch (e.t) {
     case 'turn': turnOf = e.p; dock(); say(`Navbat: ${n}`); if (me) { beep('turn'); haptic('medium'); } await pace(350); break;
     case 'roll': beep('dice'); haptic('light'); turnDice(e.d, true); await pace(900); say(`${n}: ${e.d[0]} + ${e.d[1]} = ${e.d[0] + e.d[1]}${e.d[0] === e.d[1] ? ', juft!' : ''}`); await pace(250); break;
@@ -266,7 +394,7 @@ async function playEvent(e, my) {
     case 'jail': say(`${n} zindonga tushdi`); beep('jail'); haptic('bad'); at[e.p] = E.JAIL; drawMen(); await pace(1000); break;
     case 'free': say(`${n} zindondan chiqdi`); setMoney(e.c); beep('deal'); await pace(600); break;
     case 'pay': say(e.why === 'loan' ? `${n}: ${e.amt} tanga qarzini qaytardi` : e.to >= 0 ? `${n} → ${nm(e.to)}: ${e.amt} ijara` : `${n}: ${e.amt} ${{ tax: 'soliq', bail: 'zindon to\'lovi' }[e.why] || 'to\'lov'}`); setMoney(e.c); beep(e.to >= 0 && !me ? 'coin' : 'lose'); if (me) haptic('heavy'); await pace(900); break;
-    case 'card': { const k = (e.deck === 'luck' ? E.LUCK : E.CHEST)[e.k]; say(`${n}: ${e.deck === 'luck' ? 'Omad' : 'Xazina'}`); beep('card'); setPop(`<div class="luckcard ${e.deck}">${ico(e.deck)}<span>${esc(k.x)}</span>${k.cash ? coin(k.cash) : ''}</div>`); await pace(me ? 2100 : 1700); setMoney(e.c); await pace(300); break; }
+    case 'card': { const k = (e.deck === 'luck' ? E.LUCK : E.CHEST)[e.k]; say(`${n}: ${e.deck === 'luck' ? 'Omad' : 'Xazina'}`); beep('card'); setPop(`<div class="luckcard ${e.deck}">${ico(e.deck)}<span>${esc(k.x.replace(/\{(\d+)\}/, (_, n) => CELLS[n].name))}</span>${k.cash ? coin(k.cash) : ''}</div>`); await pace(me ? 2100 : 1700); setMoney(e.c); await pace(300); break; }
     case 'buy': say(`${n}: ${c} sotib olindi`); S.own[e.pos] = e.p; drawCells(); setMoney(e.c); beep('buy'); haptic('light'); await pace(700); break;
     case 'build': say(`${c}: ${e.lv === 5 ? 'saroy' : `${e.lv}-uy`} qurildi`); setMoney(e.c); drawCells(); beep('build'); await pace(me ? 150 : 500); break;
     case 'sell': say(`${c}: uy sotildi`); setMoney(e.c); beep('coin'); await pace(me ? 100 : 350); break;
@@ -291,15 +419,15 @@ async function playEvent(e, my) {
 // Aylana voqeasi: karta sekin ochiladi, matn so'zma-so'z chiqadi, keyin yashil tablo
 let endEvent = null;
 async function showEvent(e, my) {
-  const v = E.EVENTS[e.k], box = $('#event'), sum = (i) => (e.d[i] || 0);
+  const v = E.eventsOf(S.opts.map)[e.k], box = $('#event'), sum = (i) => (e.d[i] || 0);
   const rows = S.players.map((p, i) => [p, i, sum(i)]).filter(([p, , d]) => !p.out || d).sort((a, b) => Math.sign(b[2]) - Math.sign(a[2]) || Math.abs(b[2]) - Math.abs(a[2]));
-  const led = [...rows.map(([p, , d]) => `<li class="${d > 0 ? 'up' : d < 0 ? 'down' : 'zero'}"><span class="fc">${portrait(p, false)}</span><b>${esc(p.name)}</b><i>${d > 0 ? '▲ +' : d < 0 ? '▼ −' : ''}${Math.abs(d)}</i></li>`),
-    ...e.m.map(([p, k, t]) => `<li class="up m"><span class="fc">${ico(CELLS[p].icon || 'c' + p)}</span><b>${esc(CELLS[p].name)}</b><i>ijara ×${k}, ${t} aylana</i></li>`),
-    ...(e.owe || []).filter(([, d]) => d).map(([i, d]) => `<li class="${d < 0 ? 'up' : 'down'}"><span class="fc">${portrait(S.players[i], false)}</span><b>${esc(nm(i))}</b><i>qarzi ${d > 0 ? '+' : '−'}${Math.abs(d)}</i></li>`)];
+  const led = [...rows.map(([p, , d]) => `<li class="${d > 0 ? 'up' : d < 0 ? 'down' : 'zero'}"><span class="fc">${portrait(p)}</span><b>${esc(p.name)}</b><i>${d > 0 ? '▲ +' : d < 0 ? '▼ −' : ''}${Math.abs(d)}</i></li>`),
+    ...e.m.map(([p, k, t]) => `<li class="up m"><span class="fc">${ico(CELLS[p].icon)}</span><b>${esc(CELLS[p].name)}</b><i>ijara ×${k}, ${t} aylana</i></li>`),
+    ...(e.owe || []).filter(([, d]) => d).map(([i, d]) => `<li class="${d < 0 ? 'up' : 'down'}"><span class="fc">${portrait(S.players[i])}</span><b>${esc(nm(i))}</b><i>qarzi ${d > 0 ? '+' : '−'}${Math.abs(d)}</i></li>`)];
   const words = v.x.split(' '), slow = set.fast ? .6 : 1, read = 1.9 * slow, board = read + words.length * .15 * slow + .5;
   setPop(''); say(`${v.h}!`); wakeAudio(); others = false; beep('event'); haptic('heavy');
   box.style.setProperty('--sp', slow); box.style.setProperty('--tb', `${board}s`);
-  box.innerHTML = `<div class="film"><p class="when">${S.round}-aylana voqeasi</p><div class="flip"><div class="front"><img src="img/ev_${v.i}.webp?v=${V}" alt=""><h2>${esc(v.h)}</h2></div><div class="back"><img src="img/luck.webp?v=${V}" alt=""></div></div>
+  box.innerHTML = `<div class="film"><p class="when">${S.round}-aylana voqeasi</p><div class="flip"><div class="front ${v.i ? '' : 'mix'}"><img src="${v.i ? src(`ev_${v.i}`) : sceneOf(mapKey)}" alt="">${v.i ? '' : ico(`e:${v.e}`, 'hero')}<h2>${esc(v.h)}</h2></div><div class="back"><img src="img/luck.webp?v=${V}" alt=""></div></div>
     <p class="tell" aria-label="${esc(v.x)}">${words.map((w, k) => `<span aria-hidden="true" style="animation-delay:${(read + k * .15 * slow).toFixed(2)}s">${esc(w)}</span>`).join(' ')}</p>
     <ul class="led">${led.map((l, k) => l.replace('<li', `<li style="animation-delay:${(board + .3 + k * .16).toFixed(2)}s"`)).join('')}</ul><button class="gold big">Davom etish</button></div>`;
   box.classList.remove('all'); box.hidden = false;
@@ -320,6 +448,7 @@ async function present(my) {
     for (const e of news) { await playEvent(e, my); if (my !== gen) return false; }
   } else if (news.length) line = 'O\'yin davom etyapti';
   shown = S.n; busy = false; pop = '\0';
+  if (S.phase === 'over') finishGame();
   syncAll();
   return true;
 }
@@ -339,7 +468,7 @@ async function run() {
 }
 const saveGame = () => store.set('game', S.phase === 'over' ? null : { ...S, mode });
 function startLocal(s, m) {
-  S = E.upgrade(s); mode = m; room = null; shown = S.n > 1 ? S.n : 0; line = `Navbat: ${nm(S.cur)}`; face = S.dice; busy = false; pop = '\0';
+  S = E.upgrade(s); useMap(S.opts.map); tally = {}; mode = m; room = null; shown = S.n > 1 ? S.n : 0; line = `Navbat: ${nm(S.cur)}`; face = S.dice; busy = false; pop = '\0';
   show('game'); saveGame(); run();
 }
 
@@ -352,8 +481,8 @@ function take(v) { // serverdan yangi ko'rinish
   if (busy) { queued = v; return; }
   if (v.me < 0 && v.status === 'lobby' && was === 'lobby') { toast('Xona egasi sizni chiqardi'); closeRoom(); return; }
   room = v; endAt = Date.now() + v.left; span = Math.max(1, v.left);
-  if (v.status === 'lobby') { if (was !== 'lobby') { gen++; S = null; user.room = v.code; show('lobby'); } else if (screen === 'lobby') lobbyView(); return; }
-  S = E.upgrade(v.state);
+  if (v.status === 'lobby') { if (was !== 'lobby') { gen++; S = null; user.room = v.code; show('lobby'); } else if (screen === 'lobby') { useMap(v.state.map); lobbyView(); } return; }
+  S = E.upgrade(v.state); useMap(S.opts.map);
   if (was === 'lobby' || screen !== 'game') { shown = was === 'lobby' ? 0 : S.n; line = `Navbat: ${nm(S.cur)}`; face = S.dice; pop = '\0'; at = S.players.map((p) => (was === 'lobby' ? 0 : p.pos)); show('game'); }
   if (v.status === 'over' && user) user.room = '';
   onlinePlay();
@@ -371,7 +500,7 @@ async function loop() {
   looping = true;
   while (room) {
     const my = room.status === 'play' && mine();
-    await wait(document.hidden ? 5000 : my ? 3500 : room.status === 'over' ? 6000 : 1500);
+    await wait(document.hidden ? 5000 : room.pub && room.status === 'lobby' ? 1200 : my ? 3500 : room.status === 'over' ? 6000 : 1500);
     if (!room || document.hidden) continue;
     const code = room.code;
     try { const v = await call('poll', { code, v: Math.max(room.v, queued?.v || 0) }); lost = 0; if (room?.code === code) take(v); } catch (e) {
@@ -409,10 +538,10 @@ async function toRoom(op, x) {
   try { take(await call('room', { op, code: room.code, x })); } catch (e) { toast(e.message); }
   sending = false;
 }
-async function enter(op, code, x) {
+async function enter(op, code, x, map) {
   try {
     if (!user) user = await call('me');
-    openRoom(await call('room', { op, code, x }));
+    openRoom(await call('room', { op, code, x, map }));
   } catch (e) { if (user && op === 'join') user.room = user.room === code ? '' : user.room; toast(e.message); show('home'); }
 }
 
@@ -422,7 +551,7 @@ function closeSheet() { sheet = null; $('#shade').hidden = true; document.queryS
 const head = (t, x = true) => `<div class="head"><h2>${t}</h2>${x ? '<button data-do="close" aria-label="Yopish">×</button>' : ''}</div>`;
 const propsOf = (i) => CELLS.flatMap((c, p) => (S.own[p] === i ? [p] : []));
 const status = (p) => (S.mort[p] ? 'garovda' : `ijara ${CELLS[p].k === 'util' ? (E.fullSet(S, S.own[p], p) ? 'zar × 10' : 'zar × 4') : E.rentAt(S, p)}${S.lv[p] === 5 ? ', saroy' : S.lv[p] ? `, ${S.lv[p]} uy` : ''}`);
-const cellIco = (p) => ico(CELLS[p].icon || 'c' + p);
+const cellIco = (p) => ico(CELLS[p].icon);
 // Shu savdodan keyin rang to'ladimi
 const fills = (p, who, moving) => !!CELLS[p].g && E.kin(p).every((q) => q === p || (moving.includes(q) ? moving.includes(p) && (S.own[q] === S.own[p] || S.own[q] === who) : S.own[q] === who));
 const propCard = (p, who, moving, extra = '') => `<div class="pcard" style="--g:${gcol(p)}" ${extra}>${cellIco(p)}<span><b>${esc(CELLS[p].name)}</b><small>${S.mort[p] ? 'garovda' : CELLS[p].price}</small></span>${fills(p, who, moving) ? '<em>★ rang</em>' : ''}</div>`;
@@ -463,7 +592,7 @@ const SHEETS = {
   },
   trade: () => {
     const i = draft.me, j = draft.to, others = E.alive(S).filter((k) => k !== i), t = { ...terms(), from: i, to: j }, tips = draft.back ? [] : E.ideas(S, i, 4);
-    return `${head(draft.back ? 'Qarshi taklif' : 'Savdo')}${draft.back ? '' : `<div class="faces">${others.map((k) => `<button class="${k === j ? 'on' : ''}" data-do="tradeTo:${k}"><span class="fc">${portrait(S.players[k], false)}</span>${esc(nm(k))}</button>`).join('')}</div>`}
+    return `${head(draft.back ? 'Qarshi taklif' : 'Savdo')}${draft.back ? '' : `<div class="faces">${others.map((k) => `<button class="${k === j ? 'on' : ''}" data-do="tradeTo:${k}"><span class="fc">${portrait(S.players[k])}</span>${esc(nm(k))}</button>`).join('')}</div>`}
     ${tips.length ? `<h3>Tayyor takliflar</h3><div class="tips">${tips.map((x, k) => `<button data-do="tip:${k}" style="--g:${gcol(x.get[0])}">${cellIco(x.get[0])}<span><b>${esc(CELLS[x.get[0]].name)}</b><small>${esc(nm(x.to))}ga: ${[...x.give.map((p) => esc(CELLS[p].name)), ...(x.gc ? [`${x.gc} tanga`] : [])].join(' + ')}</small></span></button>`).join('')}</div>` : ''}
     <div class="deal"><div class="side"><h3>Siz berasiz</h3>${tradeCol(i, 'give', 'gc', 'gk')}</div><div class="side"><h3>${esc(nm(j))} beradi</h3>${tradeCol(j, 'get', 'rc', 'rk')}</div></div>
     <div class="foot">${meter(t, i)}<button class="go big" data-do="offer">${draft.back ? 'Qarshi taklif yuborish' : 'Taklif qilish'}</button></div>`;
@@ -478,7 +607,7 @@ const SHEETS = {
     ${mineL.map((q) => `<div class="prop" style="--g:var(--red)"><i></i><div><b>${q.to < 0 ? 'Bankka' : esc(nm(q.to))}${q.to < 0 ? '' : 'ga'} ${q.owe} tanga</b><small>har navbatda +${q.pct}%, ${q.left} navbat qoldi</small></div><div><button class="gold" data-do="act:repay:${q.to}" ${can && ['roll', 'end'].includes(S.phase) && p.cash >= q.owe ? '' : 'disabled'}>Qaytarish</button></div></div>`).join('')}
     ${gave.map((q) => `<div class="prop" style="--g:#12813f"><i></i><div><b>${esc(nm(q.from))} sizga ${q.owe} qarz</b><small>${q.left} navbatdan keyin qaytaradi</small></div><span></span></div>`).join('')}
     <div class="side"><h3>Bankdan</h3>${max ? `<label for="lb"><b class="num" id="lbv">${l.bank}</b> tanga</label><input type="range" id="lb" min="50" max="${max}" step="50" value="${l.bank}"><p class="note" id="lbn">${bankNote(l.bank)}</p><button class="go" data-do="borrow" ${can ? '' : 'disabled'}>Bankdan olish</button>` : `<p class="note">${mineL.some((q) => q.to < 0) ? 'Avval eski qarzni qaytaring, keyin bank yana beradi.' : 'Mulkingiz kam, bank hozircha qarz bermaydi.'}</p>`}</div>
-    ${friends.length ? `<div class="side"><h3>O'yinchidan</h3><div class="faces">${friends.map((k) => `<button class="${k === l.to ? 'on' : ''}" data-do="lender:${k}"><span class="fc">${portrait(S.players[k], false)}</span>${esc(nm(k))}</button>`).join('')}</div>
+    ${friends.length ? `<div class="side"><h3>O'yinchidan</h3><div class="faces">${friends.map((k) => `<button class="${k === l.to ? 'on' : ''}" data-do="lender:${k}"><span class="fc">${portrait(S.players[k])}</span>${esc(nm(k))}</button>`).join('')}</div>
       <label for="la"><b class="num" id="lav">${l.amt}</b> tanga</label><input type="range" id="la" min="50" max="${top}" step="50" value="${l.amt}">
       <div class="chips">${E.LOAN_PCTS.map((x) => `<button class="${x === l.pct ? 'on' : ''}" data-do="pct:${x}">${x ? `+${x}%` : 'Foizsiz'}</button>`).join('')}</div><div class="chips">${E.LOAN_TURNS.map((x) => `<button class="${x === l.turns ? 'on' : ''}" data-do="turns:${x}">${x} navbat</button>`).join('')}</div>
       <p class="note">Muddat oxirida ko'pi bilan ${late(l.amt, l.pct, l.turns)} tanga qaytarasiz.</p><button class="go" data-do="askLoan" ${can && S.trades < E.TRADES_PER_TURN && !mineL.some((q) => q.to >= 0) ? '' : 'disabled'}>Qarz so'rash</button></div>` : ''}
@@ -493,11 +622,14 @@ const SHEETS = {
     <button class="go big" data-do="act:accept">Roziman</button><div class="chips">${(t.n || 0) < E.COUNTERS ? '<button class="gold" data-do="counter">Qarshi taklif</button>' : ''}<button data-do="act:decline">Yo'q, rahmat</button></div>`;
   },
   emotes: () => `${head('Reaksiya')}<div class="emos">${EMOTES.map((e, i) => `<button data-do="emote:${i}">${e}</button>`).join('')}</div>`,
-  pieces: () => `${head('Donangizni tanlang')}<div class="chips">${PIECES.map((n, i) => { const o = room.state.players.find((p) => p.piece === i && !p.bot); return `<button data-do="takePiece:${i}" ${o ? 'disabled' : ''} style="display:grid;justify-items:center;flex:1 0 28%"><span style="width:52px">${ico('p' + i, 'pk')}</span>${n}</button>`; }).join('')}</div>`,
-  over: () => `${head(`${esc(nm(S.winner))} yutdi!`, false)}<div>${S.rank.map((i, k) => `<div class="rank ${mode === 'online' && i === room?.me ? 'me' : ''}"><b>${k + 1}</b><span class="rf" style="background:${col(i)}">${portrait(S.players[i])}</span><span>${esc(nm(i))}</span>${S.players[i].out ? '<small>bankrot</small>' : coin(E.worth(S, i))}</div>`).join('')}</div><button class="go big" data-do="again">Yana o'ynash</button><button class="big" data-do="leaveOver">Bosh ekran</button>`,
+  pieces: () => `${head('Rangni tanlang')}<div class="chips tint">${TINTS.map((n, i) => { const o = room.state.players.find((p) => p.piece === i && !p.bot); return `<button data-do="takePiece:${i}" ${o ? 'disabled' : ''}><i style="background:${COLORS[i]}"></i>${n}</button>`; }).join('')}</div>`,
+  over: () => `${head(`${esc(nm(S.winner))} yutdi!`, false)}<div>${S.rank.map((i, k) => `<div class="rank ${mode === 'online' && i === room?.me ? 'me' : ''}"><b>${k + 1}</b><span class="rf" style="background:${col(i)}">${portrait(S.players[i])}</span><span>${esc(nm(i))}</span>${S.players[i].out ? '<small>bankrot</small>' : coin(E.worth(S, i))}</div>`).join('')}</div>${gain ? `<div class="gain">${e3('glowing-star')}<b>+${gain.xp || 0} tajriba</b>${gain.pts ? `${e3('trophy')}<b>+${gain.pts} liga ochkosi</b>` : ''}${ready() ? `<span>${ready()} ta mukofot sizni kutyapti</span>` : ''}</div>` : ''}<button class="go big" data-do="again">Yana o'ynash</button><button class="big" data-do="leaveOver">Bosh ekran</button>`,
   join: () => `${head('Do\'stlar bilan onlayn')}<button class="go big" data-do="create">Xona ochish</button><label for="codein"><b>Yoki xona kodini yozing</b></label><div class="seat" style="grid-template-columns:1fr auto"><input id="codein" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="ABCDE"><button class="gold" data-do="joinCode">Kirish</button></div>`,
-  offline: () => `${head('Onlayn o\'yin')}<p>Do'stlar bilan onlayn o'yin va reyting Telegram botning ichida ishlaydi. Bu yerda botlarga qarshi yoki bitta telefonda birga o'ynab ko'ring.</p><button class="go big" data-do="bots">Botlarga qarshi</button>`,
-  top: (d) => `${head('Reyting')}${!d ? '<p class="note">Yuklanyapti…</p>' : d.list.length ? `<div>${d.list.map((p, k) => `<div class="rank ${p.me ? 'me' : ''}"><b>${k + 1}</b><span class="rf">${portrait({ ...p, piece: k % 6 }, false)}</span><span><b>${esc(p.name)}</b><small>${p.wins} g'alaba, ${p.games} o'yin</small></span><b>${p.points}</b></div>`).join('')}</div>${d.place > 50 ? `<p>Sizning o'rningiz: <b>${d.place}</b></p>` : ''}` : '<p>Hali hech kim yo\'q. Do\'stlaringiz bilan bitta onlayn o\'yinni tugating va birinchi bo\'ling.</p>'}<p class="note">Ochko faqat kamida ikki odam qatnashgan onlayn o'yindan beriladi.</p>`,
+  offline: () => `${head('Onlayn o\'yin')}<p>Begona raqiblar va do'stlar bilan onlayn o'yin, liga va sovg'alar Telegram botning ichida ishlaydi. Bu yerda botlarga qarshi o'ynab ko'ring.</p><button class="go big" data-do="bots">Botlarga qarshi</button>`,
+  gift: () => `${head('Kunlik sovg\'a')}<p>Har kuni kiring, sovg'a kattalashib boradi. Bir kun qoldirsangiz, boshidan boshlanadi.</p>${giftGrid()}<button class="gold big" data-do="claim" ${M.canClaim(meta(), day()) ? '' : 'disabled'}>${M.canClaim(meta(), day()) ? `Olish: +${M.GIFTS[M.nextGift(meta(), day())]} gavhar` : 'Bugungisi olindi'}</button>`,
+  unlock: (k) => `${head(esc(MAPS[k].name))}<img class="ulk" src="${sceneOf(k)}" alt=""><p>${esc(MAPS[k].line)}. 18 ta yangi shahar, o'z voqealari va o'z ko'rinishi bor.</p>${meta().gems >= MAPS[k].price ? `<button class="gold big" data-do="buy:map:${k}">${gems(MAPS[k].price)} ga ochish</button>` : `<button class="big" disabled>${gems(MAPS[k].price)} kerak, sizda ${meta().gems}</button><p class="note">Kunlik sovg'a va vazifalar bilan yig'asiz. Har kuni bitta xarita hammaga bepul ochiladi.</p>`}`,
+  settings: () => { const m = meta(), lv = M.levelOf(m.xp); return `${head(esc(user?.name || 'Sozlamalar'))}<div class="stats"><div><b>${lv}</b><small>daraja</small></div><div><b>${user?.games ?? 0}</b><small>onlayn o'yin</small></div><div><b>${user?.wins ?? 0}</b><small>g'alaba</small></div><div><b>${m.streak}</b><small>kun ketma-ket</small></div></div><p class="note">Keyingi darajagacha ${M.xpFor(lv + 1) - m.xp} tajriba.</p><button data-do="sound">Ovoz: ${['o\'chiq', 'past', 'baland'][set.sound]}</button><button data-do="fast">O'yin tezligi: ${set.fast ? 'tez' : 'oddiy'}</button>${user ? `<button data-do="mute">Kunlik eslatma: ${user.mute ? 'o\'chiq' : 'yoqilgan'}</button>` : ''}<button data-do="rules">Qoidalar</button>`; },
+  prize: (p) => `${head('Haftalik liga', false)}<div class="won">${e3(p.place <= 3 ? `${['1st', '2nd', '3rd'][p.place - 1]}-place-medal` : 'trophy')}<p>O'tgan hafta <b>${p.place}-o'rin</b>ni oldingiz!</p>${gems(`+${p.gems}`)}</div><button class="gold big" data-do="close">Zo'r!</button>`,
 };
 function drawSheet() { const e = $('#sheet'), y = e.scrollTop; e.innerHTML = SHEETS[sheet.kind](sheet.arg); e.scrollTop = y; if (sheet.kind === 'over' && !sheet.party) { sheet.party = true; party(); } }
 function party() {
@@ -511,9 +643,19 @@ function leaveGame() { if (mode === 'online') DO.leaveRoom(); else { gen++; busy
 
 // --- Tugmalar
 const DO = {
-  home: () => show('home'), close: closeSheet, rules: () => openSheet('rules'), menu: () => openSheet('menu'), mine: () => openSheet('mine'), emotes: () => openSheet('emotes'), answer: () => openSheet('answer'), result: () => openSheet('over'),
-  bots() { seats = []; addSeat(false, user?.name?.slice(0, 14) || store.get('name', 'Men')); seats[0].photo = user?.photo; for (let k = 0; k < 3; k++) addSeat(true); show('setup'); },
-  hot() { seats = []; addSeat(false, user?.name?.slice(0, 14)); seats[0].photo = user?.photo; addSeat(false); show('setup'); },
+  home() { tab = 'home'; show('home'); }, tab(k) { tab = k; show('home'); if (k === 'top' && online) call('top').then((d) => { topData = d; if (tab === 'top' && screen === 'home') home(); }).catch((e) => toast(e.message)); },
+  topTab(k) { topTab = k; home(); }, settings: () => openSheet('settings'), gift: () => openSheet('gift'),
+  map(k) { const c = $('.maps'), x = c.children[MAP_KEYS.indexOf(k)]; if (k !== sel) { x.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); pickMap(k); } else if (mapState(k) === 'lock') openSheet('unlock', k); },
+  todayMap() { sel = M.mapOfDay(day()); store.set('map', sel); DO.home(); },
+  useMap(k) { if (!mapOpen(k)) return openSheet('unlock', k); if (screen === 'lobby') toRoom('map', k); else { sel = k; store.set('map', k); useMap(k); setup(); } },
+  async claim() { try { const g = await metaDo('claim'); beep('deal'); haptic('win'); toast(`+${g} gavhar`); if (sheet) closeSheet(); home(); } catch (e) { toast(e.message); } },
+  async quest(id) { try { const g = await metaDo('quest', { id }); beep('deal'); haptic('win'); toast(`+${g} gavhar`); home(); } catch (e) { toast(e.message); } },
+  async buy(kind, id) { try { await metaDo('buy', { kind, id }); beep('win'); haptic('win'); toast('Endi bu sizniki!'); if (sheet) closeSheet(); if (kind === 'map') { sel = id; store.set('map', id); useMap(id); } if (screen === 'setup') setup(); else if (screen === 'lobby') toRoom('map', id); else home(); } catch (e) { toast(e.message); } },
+  async wear(kind, id) { try { await metaDo('wear', { kind, id }); home(); } catch (e) { toast(e.message); } },
+  async mute() { try { await metaDo('mute', { on: !user.mute }); drawSheet(); } catch (e) { toast(e.message); } },
+  quick() { if (!online) return openSheet('offline'); enter('quick', '', 20, playMap()); },
+  close: closeSheet, rules: () => openSheet('rules'), menu: () => openSheet('menu'), mine: () => openSheet('mine'), emotes: () => openSheet('emotes'), answer: () => openSheet('answer'), result: () => openSheet('over'),
+  bots() { seats = []; addSeat(false, user?.name?.slice(0, 14) || store.get('name', 'Men')); Object.assign(seats[0], { photo: user?.photo, frame: meta().frame }); for (let k = 0; k < 3; k++) addSeat(true); show('setup'); },
   add(b) { addSeat(b === '1'); setup(); }, drop(i) { seats.splice(i, 1); setup(); },
   kind(i) { const s = seats[i], auto = BOTS.includes(s.name) || /^\d-o'yinchi$/.test(s.name); s.bot = !s.bot; if (auto) { s.name = ''; s.name = s.bot ? BOTS.find((n) => !seats.some((q) => q.name === n)) : `${+i + 1}-o'yinchi`; } setup(); },
   piece(i) { const s = seats[i], k = (s.piece + 1) % 6, o = seats.find((q) => q.piece === k); if (o) o.piece = s.piece; s.piece = k; setup(); },
@@ -521,19 +663,18 @@ const DO = {
   startLocal() {
     seats.forEach((s, i) => { s.name = s.name.trim() || `${i + 1}-o'yinchi`; });
     const h = seats.filter((s) => !s.bot); if (h.length === 1) store.set('name', h[0].name);
-    startLocal(E.newGame(seats, { limit }), 'hot');
+    startLocal(E.newGame(seats, { limit, map: playMap() }), 'hot');
   },
   resume() { const g = store.get('game', null); if (!g) return show('home'); const { mode: m, ...s } = g; startLocal(s, m || 'hot'); },
   online: () => openSheet(online ? 'join' : 'offline'),
-  create: () => enter('create', '', 30),
+  create: () => enter('create', '', 30, playMap()),
   joinCode() { const c = $('#codein').value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(c)) return toast('Kod 5 ta belgi bo\'ladi'); enter('join', c); },
   rejoin: () => enter('join', user.room),
   roomBot: () => toRoom('bot'), kick: (i) => toRoom('kick', +i), startRoom: () => toRoom('start'), myPiece: () => openSheet('pieces'), takePiece(i) { closeSheet(); toRoom('piece', +i); },
   share: () => safe(() => tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(inviteLink())}&text=${encodeURIComponent('Manapoliya o\'ynaymizmi? Xonam tayyor, kel!')}`)),
   copy: () => navigator.clipboard.writeText(inviteLink()).then(() => toast('Havola nusxalandi')).catch(() => toast(inviteLink())),
   leaveRoom() { const c = room.code; closeRoom(); call('room', { op: 'leave', code: c }).catch(() => {}); },
-  async top() { if (!online) return openSheet('offline'); openSheet('top'); try { const d = await call('top'); if (sheet?.kind === 'top') openSheet('top', d); } catch (e) { toast(e.message); } },
-  deed(i) { if (CELLS[i].price) openSheet('deed', +i); else toast({ luck: 'Omad: tasodifiy karta', chest: 'Xazina: tasodifiy karta', tax: `Soliq: ${CELLS[i].amt} tanga`, start: 'Start: har o\'tganda 200 tanga', jail: 'Zindon: shunchaki tushsangiz, mehmonsiz', rest: 'Choyxona: dam oling, hech narsa to\'lamaysiz', gojail: 'Bu yerga tushsangiz, zindonga ketasiz' }[CELLS[i].k]); },
+    deed(i) { if (CELLS[i].price) openSheet('deed', +i); else toast({ luck: 'Omad: tasodifiy karta', chest: 'Xazina: tasodifiy karta', tax: `Soliq: ${CELLS[i].amt} tanga`, start: 'Start: har o\'tganda 200 tanga', jail: 'Zindon: shunchaki tushsangiz, mehmonsiz', rest: `${CELLS[i].name}: dam oling, hech narsa to\'lamaysiz`, gojail: 'Bu yerga tushsangiz, zindonga ketasiz' }[CELLS[i].k]); },
   person: (i) => openSheet('person', +i),
   act(t, pos) { if (['accept', 'decline', 'pay'].includes(t)) closeSheet(); haptic('light'); send(pos === undefined ? { t } : t === 'repay' ? { t, to: +pos } : { t, pos: +pos }); },
   bid: (n) => send({ t: 'bid', amt: +n }),
@@ -553,7 +694,7 @@ const DO = {
   sound() { set.sound = (set.sound + 2) % 3; store.set('settings', set); drawSheet(); others = false; beep('turn'); }, fast() { set.fast = !set.fast; store.set('settings', set); drawSheet(); },
   pause() { gen++; busy = false; S = null; show('home'); }, quitAsk: () => openSheet('quit'),
   quit() { if (mode === 'online') DO.leaveRoom(); else leaveGame(); },
-  again() { if (mode === 'online') toRoom('again'); else startLocal(E.newGame(S.players.map(({ name, bot, piece, photo }) => ({ name, bot, piece, photo })), S.opts), mode); },
+  again() { if (mode === 'online') toRoom('again'); else startLocal(E.newGame(S.players.map(({ name, bot, piece, photo, frame }) => ({ name, bot, piece, photo, frame })), S.opts), mode); },
   leaveOver: leaveGame,
 };
 document.addEventListener('click', (e) => {
@@ -575,8 +716,9 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => { if (e.target.id === 'la') drawSheet(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') goBack(); if (e.key === 'Enter' && e.target.id === 'codein') DO.joinCode(); });
 
-show('home');
+useMap(sel); show('home');
+const hello = () => { if (user?.prize) { openSheet('prize', user.prize); user.prize = null; } else if (M.canClaim(meta(), day()) && screen === 'home') openSheet('gift'); };
 if (online) {
   const code = (new URLSearchParams(location.search).get('room') || tg.initDataUnsafe?.start_param || '').toUpperCase();
-  call('me').then((u) => { user = u; if (/^[A-Z0-9]{5}$/.test(code)) enter('join', code); else if (screen === 'home') home(); }).catch((e) => toast(e.message));
-}
+  call('me').then((u) => { user = u; if (/^[A-Z0-9]{5}$/.test(code)) enter('join', code); else if (screen === 'home') { home(); hello(); } }).catch((e) => toast(e.message));
+} else setTimeout(hello, 600);

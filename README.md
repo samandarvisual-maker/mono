@@ -16,11 +16,14 @@ Keyin `main` ga tushgan har bir o'zgarish o'zi yuklanadi.
 |---|---|
 | `tgcloud/lib/engine.js` | O'yin qoidalari. Server ham, telefon ham shuni ishlatadi |
 | `tgcloud/lib/rooms.js` | Onlayn xonalar, vaqt, reyting |
+| `tgcloud/lib/maps.js` | 7 ta xarita: shahar nomlari, belgilar, ranglar, voqealar |
+| `tgcloud/lib/meta.js`, `people.js` | Kunlik sovg'a, vazifalar, daraja, do'kon, haftalik liga |
 | `tgcloud/endpoints`, `handlers`, `tasks` | Mini App so'rovlari, bot xabarlari, tungi tozalash |
 | `web/` | Ekran: sahifa, uslub, rasmlar, kod |
 | `test/` | `npm test` qoidalar va serverni sinaydi, `npm run dev` kompyuterda ochadi |
 
 ## Rasm va ovozlar
 
-- `web/img`: rasmlar Figma AI (gpt-image-2.5-flare) bilan yasalgan.
+- `web/img`: rasmlar Figma AI (gpt-image-2.5-flare), xarita manzaralari FLUX.2 klein 4B (Apache 2.0) bilan yasalgan.
+- `web/img/e`: [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) 3D, Microsoft, litsenziya MIT.
 - `web/snd/sounds.mp3`: [Kenney](https://kenney.nl) to'plamlaridan (Casino, RPG, Impact, Music Jingles, litsenziya CC0) aralashtirilgan. `map.json` har bir ovozning joyini ko'rsatadi.

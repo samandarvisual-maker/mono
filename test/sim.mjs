@@ -1,5 +1,6 @@
 // Minglab o'yinni botlar bilan o'ynatib, qoidalar buzilmasligini tekshiradi: node test/sim.mjs
 import * as E from '../tgcloud/lib/engine.js';
+import { MAPS, MAP_KEYS } from '../tgcloud/lib/maps.js';
 const N = +process.argv[2] || 2000;
 let seed = 7;
 const rng = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
@@ -17,7 +18,7 @@ const check = (s, was) => {
 for (const [np, limit] of [[2, 0], [3, 0], [4, 0], [4, 20], [6, 0], [6, 30]]) {
   const rounds = [], ev = {}, wins = Array(np).fill(0), seen = {}; let stuck = 0, acts = 0;
   for (let g = 0; g < N; g++) {
-    const s = E.newGame(Array.from({ length: np }, (_, i) => ({ name: 'B' + i, bot: true })), { limit });
+    const s = E.newGame(Array.from({ length: np }, (_, i) => ({ name: 'B' + i, bot: true })), { limit, map: MAP_KEYS[g % MAP_KEYS.length] });
     let k = 0;
     while (s.phase !== 'over' && k < 20000) {
       const i = E.actor(s), was = s.n;
@@ -31,9 +32,16 @@ for (const [np, limit] of [[2, 0], [3, 0], [4, 0], [4, 20], [6, 0], [6, 30]]) {
   rounds.sort((a, b) => a - b);
   const q = (f) => rounds[Math.floor(rounds.length * f)];
   console.log(`${np} kishi, limit ${limit}: tugamagan ${stuck}, aylana 10%/50%/90% = ${q(.1)}/${q(.5)}/${q(.9)}, yurish/o'yin ${Math.round(acts / N)}, g'alaba ${wins.map((w) => Math.round(w / N * 100)).join('/')}%`);
-  if (np === 4 && !limit) console.log(seen, `voqealar: ${Object.keys(ev).length} xil / ${E.EVENTS.length}, o'yiniga ${(Object.values(ev).reduce((a, b) => a + b, 0) / N).toFixed(1)}`);
+  if (np === 4 && !limit) console.log(seen, `voqealar: ${Object.keys(ev).length} xil / ${E.eventsOf('uz').length}, o'yiniga ${(Object.values(ev).reduce((a, b) => a + b, 0) / N).toFixed(1)}`);
 }
 
+// Xaritalar to'liqmi
+for (const k of MAP_KEYS) {
+  const ev = E.eventsOf(k), own = MAPS[k].cells;
+  if (own) for (let p = 0; p < 32; p++) if (E.CELLS[p].price && !(own[p]?.name && own[p].icon)) throw new Error(`${k} xaritasida ${p}-katak bo'sh`);
+  for (const e of ev) { if (!e.h || !e.x || !(e.e || e.i) || !e.do.length) throw new Error(`${k}: voqea chala ${e.h}`); for (const x of e.do) if (x.c?.some((p) => !E.CELLS[p]?.price)) throw new Error(`${k}: ${e.h} katagi xato`); }
+  console.log(MAPS[k].name, ev.length, 'voqea', own ? Math.max(...Object.values(own).map((c) => c.name.length)) : '');
+}
 // Tartibsiz odam: tasodifiy savdo, qarshi taklif va qarzlar. Xato faqat GameError bo'lishi mumkin.
 {
   const pick = (l) => l[Math.floor(rng() * l.length)], ok = {}; let over = 0;

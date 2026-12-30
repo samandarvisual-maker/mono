@@ -1,8 +1,8 @@
 // Telegram Serverless SDK ning sinov uchun kichik nusxasi (SQLite xotirada)
 import { DatabaseSync } from 'node:sqlite';
 const lite = new DatabaseSync(':memory:');
-lite.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, photo TEXT DEFAULT '', games INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, points INTEGER NOT NULL DEFAULT 0, room TEXT DEFAULT '', seen INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE rooms (code TEXT PRIMARY KEY, v INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'lobby', host INTEGER NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL, deadline INTEGER NOT NULL DEFAULT 0);`);
+lite.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, photo TEXT DEFAULT '', games INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, points INTEGER NOT NULL DEFAULT 0, room TEXT DEFAULT '', seen INTEGER NOT NULL DEFAULT 0, meta TEXT DEFAULT '', mv INTEGER NOT NULL DEFAULT 0, xp INTEGER NOT NULL DEFAULT 0, day INTEGER NOT NULL DEFAULT 0, streak INTEGER NOT NULL DEFAULT 0, mute INTEGER NOT NULL DEFAULT 0, wk INTEGER NOT NULL DEFAULT 0, wpts INTEGER NOT NULL DEFAULT 0, lwk INTEGER NOT NULL DEFAULT 0, lpts INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE rooms (code TEXT PRIMARY KEY, v INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'lobby', host INTEGER NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL, deadline INTEGER NOT NULL DEFAULT 0, pub INTEGER NOT NULL DEFAULT 0);`);
 export const sql = (q, ...v) => ({ q: q.join('?'), v });
 const later = () => new Promise((r) => setTimeout(r, Math.random() * 3));
 export const db = {

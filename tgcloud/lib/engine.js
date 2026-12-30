@@ -2,13 +2,16 @@
 // Holat (state) oddiy JSON. Uni faqat act() o'zgartiradi.
 
 import { EVENTS } from './events.js';
+import { MAPS, MORE, COMMON } from './maps.js';
 
 export const CASH = 1500, BONUS = 200, BAIL = 50, JAIL = 10, GOJAIL = 26, SIZE = 32;
 export const TRADES_PER_TURN = 3, COUNTERS = 4, BID_STEP = 10;
 export const BANK_PCT = 5, BANK_TURNS = 8, LOAN_PCTS = [0, 3, 5, 10];
 export const LOAN_TURNS = [3, 5, 8];
 export const eventRound = (r) => [3, 5, 7, 0].includes(r % 10);
-export { EVENTS };
+// Har xaritaning o'z voqealari bor, oxiriga umumiylari qo'shiladi
+const EV = {};
+export const eventsOf = (map) => (EV[map] ||= MORE[map] ? [...MORE[map], ...COMMON] : EVENTS);
 
 export const GROUPS = {
   A: { name: 'Orolbo\'yi', color: '#9a5b34', build: 50 },
@@ -43,8 +46,8 @@ export const LUCK = [
   { x: 'Videongiz millionta ko\'rildi', cash: 120 },
   { x: 'To\'yga aytishdi, to\'yona berdingiz', cash: -100 },
   { x: 'Svetoforni ko\'rmay qoldingiz, jarima', cash: -50 },
-  { x: 'Yo\'l bepul: Samarqandga boring', to: 29 },
-  { x: 'Ertalabki avtobus: Xivaga boring', to: 6 },
+  { x: 'Yo\'l bepul! Keyingi manzil: {29}', to: 29 },
+  { x: 'Tekin chipta! Keyingi manzil: {6}', to: 6 },
   { x: 'Startga qayting va bonusni oling', to: 0 },
   { x: 'Eng yaqin bekatga boring', hub: 1 },
   { x: 'Hamyoningiz esdan chiqibdi, 3 katak orqaga', step: -3 },
@@ -112,9 +115,9 @@ export function upgrade(s) { s.loans ??= []; s.mods ??= {}; s.used ??= []; retur
 
 export function newGame(players, opts = {}) {
   const s = {
-    opts: { limit: opts.limit || 0 },
+    opts: { limit: opts.limit || 0, map: MAPS[opts.map] ? opts.map : 'uz' },
     players: players.map((p, i) => ({
-      id: p.id ?? i, name: p.name, bot: !!p.bot, piece: p.piece ?? i, photo: p.photo || '',
+      id: p.id ?? i, name: p.name, bot: !!p.bot, piece: p.piece ?? i, photo: p.photo || '', frame: p.frame || '', lv: p.lv || 0,
       cash: CASH, pos: 0, jail: 0, card: 0, out: false,
     })),
     cur: 0, phase: 'roll', dice: [3, 4], dbl: 0, again: false, round: 1, trades: 0,
@@ -182,10 +185,11 @@ function effect(s, e) {
   return { d, hit: hit.size };
 }
 function runEvent(s) {
-  let pool = EVENTS.map((_, k) => k).filter((k) => !s.used.includes(k));
-  if (!pool.length) { s.used = []; pool = EVENTS.map((_, k) => k); }
-  const live = pool.filter((k) => effect(s, EVENTS[k]).hit), list = live.length ? live : pool; // imkon bo'lsa, kimgadir tegadigan voqea
-  const k = list[Math.floor(R() * list.length)], e = EVENTS[k], { d } = effect(s, e), m = [], owe = [];
+  const all = eventsOf(s.opts.map);
+  let pool = all.map((_, k) => k).filter((k) => !s.used.includes(k));
+  if (!pool.length) { s.used = []; pool = all.map((_, k) => k); }
+  const live = pool.filter((k) => effect(s, all[k]).hit), list = live.length ? live : pool; // imkon bo'lsa, kimgadir tegadigan voqea
+  const k = list[Math.floor(R() * list.length)], e = all[k], { d } = effect(s, e), m = [], owe = [];
   s.used.push(k);
   const got = d.map((a, i) => { const p = s.players[i], was = p.cash; p.cash = Math.max(0, was + a); return p.cash - was; });
   for (const x of e.do) {
