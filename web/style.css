@@ -186,3 +186,4 @@ body:not([data-map=uz]) .logo{font-size:7cqw}
 @media(max-height:700px){.start h1{font-size:30px;margin:2px 0 5px}.play{min-height:58px}.play b{font-size:22px}.duo button{min-height:46px}.tiles button{padding:4px 6px}.dots{padding:6px 0 5px}.acts{gap:7px;padding-bottom:7px}.cap b{font-size:20px}}
 .rank .coin .ic{width:20px;height:20px}
 .mid .logo{white-space:nowrap}.mid .logo.sm{font-size:19px;letter-spacing:-.3px}
+.vox{position:fixed;top:calc(var(--top) + 22px);right:12px;z-index:3;width:auto;display:flex;align-items:center;gap:7px;min-height:44px;padding:6px 14px 6px 10px;margin:0;border:1.5px solid #ffffff4d;border-radius:22px;background:#0c2238e6;color:#fff;font-size:15px;font-weight:700;box-shadow:none}.vox .ic{width:24px;height:24px}.vox[aria-pressed=false]{color:#b9c6d6}.film>.vox{animation:rise .4s .4s both}

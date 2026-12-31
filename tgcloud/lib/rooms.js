@@ -8,7 +8,7 @@ import { MAPS } from './maps.js';
 import { newGame, act, actor, botMove, autoMove, upgrade, GameError } from './engine.js';
 
 export const MAX = 6;
-const QUICK_MS = 25000, QUICK_N = 4, BOT_MS = 1900, EVENT_MS = 11000, SEEN_S = 25;
+const QUICK_MS = 25000, QUICK_N = 4, BOT_MS = 1900, EVENT_MS = 17000, SEEN_S = 25;
 const LIMIT_MS = { auction: 20000, trade: 60000, turn: 60000 };
 const LIMITS = [0, 20, 30, 50];
 const BOTS = ['Zokir bot', 'Malika bot', 'Hoji bot', 'Nodira bot', 'Usta bot', 'Laylo bot'];

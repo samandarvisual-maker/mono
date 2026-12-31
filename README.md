@@ -26,4 +26,5 @@ Keyin `main` ga tushgan har bir o'zgarish o'zi yuklanadi.
 
 - `web/img`: rasmlar Figma AI (gpt-image-2.5-flare), xarita manzaralari FLUX.2 klein 4B (Apache 2.0) bilan yasalgan.
 - `web/img/e`: [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) 3D, Microsoft, litsenziya MIT.
+- `web/snd/v`: diktor ovozi. Gapiring by Gapi (https://gapi.uz), an adaptation of Kyutai Pocket TTS, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Ovoz sun'iy; mp3 ga siqilgan, balandligi tekislangan. Fayl nomi matn xeshi: voqea matni o'zgarsa, ovozini qayta yasash kerak.
 - `web/snd/sounds.mp3`: [Kenney](https://kenney.nl) to'plamlaridan (Casino, RPG, Impact, Music Jingles, litsenziya CC0) aralashtirilgan. `map.json` har bir ovozning joyini ko'rsatadi.

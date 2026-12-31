@@ -49,7 +49,7 @@ const call = (name, input = {}) => new Promise((ok, bad) => {
 
 // --- Xotira va ovoz
 const store = { get: (k, d) => safe(() => JSON.parse(localStorage.getItem('manapoly.' + k))) ?? d, set: (k, v) => safe(() => (v === null ? localStorage.removeItem('manapoly.' + k) : localStorage.setItem('manapoly.' + k, JSON.stringify(v)))) };
-const set = { sound: 2, fast: false, ...store.get('settings', {}) };
+const set = { sound: 2, fast: false, voice: true, ...store.get('settings', {}) };
 if (typeof set.sound === 'boolean') set.sound = set.sound ? 2 : 0;
 const SOUNDS = /*SOUNDS*/{}/*END*/; // nomi: [[boshlanishi, uzunligi], ...] bitta mp3 ichida
 let audio, bank = null, others = false; // others: boshqa odam yoki bot yuryapti, ovoz pastroq
@@ -69,6 +69,28 @@ function beep(kind) {
   n.playbackRate.value = ['step', 'dice', 'coin', 'card'].includes(kind) ? .96 + Math.random() * .08 : 1; // bir xil takror asabga tegmasin
   g.gain.value = (set.sound === 2 ? 1 : .4) * (others && !['turn', 'win', 'out'].includes(kind) ? .5 : 1);
   n.connect(g).connect(audio.destination); n.start(0, at, len);
+}
+// Diktor: har bir voqea matni uchun alohida mp3 (nomi matn xeshi, matn o'zgarsa eski ovoz o'qilmaydi)
+const VOICE = /*VOICE*/{}/*END*/; // xesh: uzunligi (soniya)
+const textKey = (t) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return h.toString(16).padStart(8, '0'); };
+const voiceOn = () => set.voice && set.sound > 0;
+// Ovoz `at` lahzada (performance.now) boshlanadi. Kech yoqilsa yoki kech yuklansa, matnga yetib olgan joyidan davom etadi
+function narrate(text, at) {
+  const key = textKey(text), len = VOICE[key];
+  if (!len) return null;
+  let node = null, buf = null, dead = false;
+  const halt = () => { safe(() => node?.stop()); node = null; };
+  const play = () => safe(() => {
+    if (dead || node || !buf || !voiceOn() || !audio) return;
+    const late = (performance.now() - at) / 1000;
+    if (late > len - .3) return;
+    const g = audio.createGain(); g.gain.value = set.sound === 2 ? 1 : .45;
+    node = audio.createBufferSource(); node.buffer = buf; node.connect(g).connect(audio.destination);
+    node.start(audio.currentTime + Math.max(0, -late), Math.max(0, late));
+  });
+  const load = () => { if (buf || !voiceOn() || !audio) return; fetch(`snd/v/${key}.mp3?v=${V}`).then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); }).then((b) => new Promise((ok, no) => audio.decodeAudioData(b, ok, no))).then((b) => { buf = b; play(); }).catch(() => {}); };
+  load();
+  return { len, sync() { if (voiceOn()) { load(); play(); } else halt(); }, stop() { dead = true; halt(); } };
 }
 let toastT;
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 2600); }
@@ -418,27 +440,32 @@ async function playEvent(e, my) {
 }
 // Aylana voqeasi: karta sekin ochiladi, matn so'zma-so'z chiqadi, keyin yashil tablo
 let endEvent = null;
+const voiceBtn = () => `<button class="vox" aria-pressed="${voiceOn()}">${e3(voiceOn() ? 'speaker-high-volume' : 'muted-speaker')}<span>Diktor ${voiceOn() ? 'yoqilgan' : 'o\'chiq'}</span></button>`;
+const setVoice = (on) => { set.voice = on; if (on && !set.sound) set.sound = 1; store.set('settings', set); }; // umumiy ovoz o'chiq bo'lsa, past qilib yoqamiz
 async function showEvent(e, my) {
   const v = E.eventsOf(S.opts.map)[e.k], box = $('#event'), sum = (i) => (e.d[i] || 0);
   const rows = S.players.map((p, i) => [p, i, sum(i)]).filter(([p, , d]) => !p.out || d).sort((a, b) => Math.sign(b[2]) - Math.sign(a[2]) || Math.abs(b[2]) - Math.abs(a[2]));
   const led = [...rows.map(([p, , d]) => `<li class="${d > 0 ? 'up' : d < 0 ? 'down' : 'zero'}"><span class="fc">${portrait(p)}</span><b>${esc(p.name)}</b><i>${d > 0 ? '▲ +' : d < 0 ? '▼ −' : ''}${Math.abs(d)}</i></li>`),
     ...e.m.map(([p, k, t]) => `<li class="up m"><span class="fc">${ico(CELLS[p].icon)}</span><b>${esc(CELLS[p].name)}</b><i>ijara ×${k}, ${t} aylana</i></li>`),
     ...(e.owe || []).filter(([, d]) => d).map(([i, d]) => `<li class="${d < 0 ? 'up' : 'down'}"><span class="fc">${portrait(S.players[i])}</span><b>${esc(nm(i))}</b><i>qarzi ${d > 0 ? '+' : '−'}${Math.abs(d)}</i></li>`)];
-  const words = v.x.split(' '), slow = set.fast ? .6 : 1, read = 1.9 * slow, board = read + words.length * .15 * slow + .5;
+  const words = v.x.split(' '), slow = set.fast ? .6 : 1, read = 1.9 * slow;
   setPop(''); say(`${v.h}!`); wakeAudio(); others = false; beep('event'); haptic('heavy');
+  const voice = narrate(v.x, performance.now() + read * 1000);
+  const speak = voice && voiceOn() ? voice.len : words.length * .15 * slow, board = read + speak + .4; // ovoz bo'lsa, so'zlar u bilan birga chiqadi
+  let past = 0; const when = words.map((w) => { const t = read + past / (v.x.length + 1) * speak; past += w.length + 1; return t.toFixed(2); });
   box.style.setProperty('--sp', slow); box.style.setProperty('--tb', `${board}s`);
-  box.innerHTML = `<div class="film"><p class="when">${S.round}-aylana voqeasi</p><div class="flip"><div class="front ${v.i ? '' : 'mix'}"><img src="${v.i ? src(`ev_${v.i}`) : sceneOf(mapKey)}" alt="">${v.i ? '' : ico(`e:${v.e}`, 'hero')}<h2>${esc(v.h)}</h2></div><div class="back"><img src="img/luck.webp?v=${V}" alt=""></div></div>
-    <p class="tell" aria-label="${esc(v.x)}">${words.map((w, k) => `<span aria-hidden="true" style="animation-delay:${(read + k * .15 * slow).toFixed(2)}s">${esc(w)}</span>`).join(' ')}</p>
+  box.innerHTML = `<div class="film">${voice ? voiceBtn() : ''}<p class="when">${S.round}-aylana voqeasi</p><div class="flip"><div class="front ${v.i ? '' : 'mix'}"><img src="${v.i ? src(`ev_${v.i}`) : sceneOf(mapKey)}" alt="">${v.i ? '' : ico(`e:${v.e}`, 'hero')}<h2>${esc(v.h)}</h2></div><div class="back"><img src="img/luck.webp?v=${V}" alt=""></div></div>
+    <p class="tell" aria-label="${esc(v.x)}">${words.map((w, k) => `<span aria-hidden="true" style="animation-delay:${when[k]}s">${esc(w)}</span>`).join(' ')}</p>
     <ul class="led">${led.map((l, k) => l.replace('<li', `<li style="animation-delay:${(board + .3 + k * .16).toFixed(2)}s"`)).join('')}</ul><button class="gold big">Davom etish</button></div>`;
   box.classList.remove('all'); box.hidden = false;
   const ring = setTimeout(() => { beep(rows.some(([, , d]) => d > 0) || e.m.length ? 'up' : 'down'); setMoney(e.c); }, (board + .3) * 1000);
   const total = Math.max(9000, (board + .3 + led.length * .16 + 3.2) * 1000);
   await new Promise((ok) => {
-    const t = setTimeout(ok, mode === 'online' ? Math.min(total, 11500) : total * 1.5);
+    const t = setTimeout(ok, mode === 'online' ? Math.min(total, 17500) : total * 1.5);
     endEvent = () => { clearTimeout(t); ok(); };
-    box.onclick = (c) => { if (c.target.closest('button') || box.classList.contains('all')) endEvent(); else box.classList.add('all'); }; // birinchi bosish: hammasini ko'rsat, ikkinchisi: yop
+    box.onclick = (c) => { if (c.target.closest('.vox')) { setVoice(!voiceOn()); voice.sync(); box.querySelector('.vox').outerHTML = voiceBtn(); return; } if (c.target.closest('button') || box.classList.contains('all')) endEvent(); else box.classList.add('all'); }; // birinchi bosish: hammasini ko'rsat, ikkinchisi: yop
   });
-  clearTimeout(ring); endEvent = null; box.hidden = true; box.innerHTML = '';
+  clearTimeout(ring); voice?.stop(); endEvent = null; box.hidden = true; box.innerHTML = '';
   if (my === gen) { setMoney(e.c); drawCells(); await pace(250); }
 }
 async function present(my) {
@@ -574,9 +601,9 @@ const loanDraft = { bank: 200, amt: 100, pct: 5, turns: 5, to: -1 };
 const bankNote = (a) => { const f = Math.ceil(a * E.BANK_PCT / 100); return `Darrov ${a + f} tanga qarz bo'ladi, har navbatingizda yana +${f}. ${E.BANK_TURNS} navbat ichida qaytarasiz, ko'pi bilan ${a + f * (E.BANK_TURNS + 1)}.`; };
 
 const SHEETS = {
-  menu: () => `${head('Menyu')}<button data-do="sound">Ovoz: ${['o\'chiq', 'past', 'baland'][set.sound]}</button><button data-do="fast">Tezlik: ${set.fast ? 'tez' : 'oddiy'}</button><button data-do="rules">Qoidalar</button>${mode === 'online' ? '' : '<button data-do="pause">Bosh ekranga chiqish (o\'yin saqlanadi)</button>'}<button class="go" data-do="quitAsk">${mode === 'online' ? 'Taslim bo\'lib chiqish' : 'O\'yinni tugatish'}</button>`,
+  menu: () => `${head('Menyu')}<button data-do="sound">Ovoz: ${['o\'chiq', 'past', 'baland'][set.sound]}</button><button data-do="voice">Diktor ovozi: ${voiceOn() ? 'yoqilgan' : 'o\'chiq'}</button><button data-do="fast">Tezlik: ${set.fast ? 'tez' : 'oddiy'}</button><button data-do="rules">Qoidalar</button>${mode === 'online' ? '' : '<button data-do="pause">Bosh ekranga chiqish (o\'yin saqlanadi)</button>'}<button class="go" data-do="quitAsk">${mode === 'online' ? 'Taslim bo\'lib chiqish' : 'O\'yinni tugatish'}</button>`,
   quit: () => `${head('Aniqmi?')}<p>${mode === 'online' ? 'Hamma mulkingiz bankka qaytadi va o\'yin sizsiz davom etadi.' : 'Bu o\'yin o\'chadi, qaytarib bo\'lmaydi.'}</p><button class="go big" data-do="quit">Ha, chiqaman</button><button class="big" data-do="close">O'ynayman</button>`,
-  rules: () => `${head('Qoidalar')}<ol class="rules">${RULES.map((r) => `<li>${r}</li>`).join('')}</ol>`,
+  rules: () => `${head('Qoidalar')}<ol class="rules">${RULES.map((r) => `<li>${r}</li>`).join('')}</ol><p class="note">Diktor ovozi sun'iy: Gapiring by Gapi (gapi.uz), Kyutai Pocket TTS asosida, CC BY 4.0.</p>`,
   deed: (i) => `${head(esc(CELLS[i].name))}<div style="display:grid;justify-items:center">${deed(i)}</div><p class="note">${S.own[i] >= 0 ? `Egasi: ${esc(nm(S.own[i]))}${S.mort[i] ? ', garovda' : ''}` : 'Hali hech kimniki emas'}</p>${S.mods[i] ? `<p><b>Voqea sababli ijara ×${S.mods[i].k}</b>, ${S.mods[i].until}-aylana oxirigacha</p>` : ''}${mine() && !S.trade && S.cur === E.actor(S) && ['roll', 'end', 'buy', 'debt'].includes(S.phase) && S.trades < E.TRADES_PER_TURN && S.own[i] >= 0 && S.own[i] !== S.cur && E.canTrade(S, S.own[i], i) ? `<button class="go big" data-do="want:${i}">Sotib olishni taklif qilish</button>` : ''}`,
   person: (i) => { const p = S.players[i], l = propsOf(i); return `${head(esc(p.name))}<p>Puli ${coin(p.cash)} &nbsp; Jami boyligi ${coin(E.worth(S, i))}${p.card ? ` &nbsp; Ozodlik qog'ozi: ${p.card}` : ''}</p>${S.loans.filter((q) => q.from === i).map((q) => `<p>Qarzi: <b>${q.owe}</b> (${q.to < 0 ? 'bank' : esc(nm(q.to))}), ${q.left} navbat qoldi</p>`).join('')}<div>${l.length ? l.map((x) => `<div class="prop" style="--g:${gcol(x)}"><i></i><div><b>${esc(CELLS[x].name)}</b><small>${status(x)}</small></div><span></span></div>`).join('') : '<p class="note">Hali mulki yo\'q</p>'}</div>`; },
   mine: () => {
@@ -628,7 +655,7 @@ const SHEETS = {
   offline: () => `${head('Onlayn o\'yin')}<p>Begona raqiblar va do'stlar bilan onlayn o'yin, liga va sovg'alar Telegram botning ichida ishlaydi. Bu yerda botlarga qarshi o'ynab ko'ring.</p><button class="go big" data-do="bots">Botlarga qarshi</button>`,
   gift: () => `${head('Kunlik sovg\'a')}<p>Har kuni kiring, sovg'a kattalashib boradi. Bir kun qoldirsangiz, boshidan boshlanadi.</p>${giftGrid()}<button class="gold big" data-do="claim" ${M.canClaim(meta(), day()) ? '' : 'disabled'}>${M.canClaim(meta(), day()) ? `Olish: +${M.GIFTS[M.nextGift(meta(), day())]} gavhar` : 'Bugungisi olindi'}</button>`,
   unlock: (k) => `${head(esc(MAPS[k].name))}<img class="ulk" src="${sceneOf(k)}" alt=""><p>${esc(MAPS[k].line)}. 18 ta yangi shahar, o'z voqealari va o'z ko'rinishi bor.</p>${meta().gems >= MAPS[k].price ? `<button class="gold big" data-do="buy:map:${k}">${gems(MAPS[k].price)} ga ochish</button>` : `<button class="big" disabled>${gems(MAPS[k].price)} kerak, sizda ${meta().gems}</button><p class="note">Kunlik sovg'a va vazifalar bilan yig'asiz. Har kuni bitta xarita hammaga bepul ochiladi.</p>`}`,
-  settings: () => { const m = meta(), lv = M.levelOf(m.xp); return `${head(esc(user?.name || 'Sozlamalar'))}<div class="stats"><div><b>${lv}</b><small>daraja</small></div><div><b>${user?.games ?? 0}</b><small>onlayn o'yin</small></div><div><b>${user?.wins ?? 0}</b><small>g'alaba</small></div><div><b>${m.streak}</b><small>kun ketma-ket</small></div></div><p class="note">Keyingi darajagacha ${M.xpFor(lv + 1) - m.xp} tajriba.</p><button data-do="sound">Ovoz: ${['o\'chiq', 'past', 'baland'][set.sound]}</button><button data-do="fast">O'yin tezligi: ${set.fast ? 'tez' : 'oddiy'}</button>${user ? `<button data-do="mute">Kunlik eslatma: ${user.mute ? 'o\'chiq' : 'yoqilgan'}</button>` : ''}<button data-do="rules">Qoidalar</button>`; },
+  settings: () => { const m = meta(), lv = M.levelOf(m.xp); return `${head(esc(user?.name || 'Sozlamalar'))}<div class="stats"><div><b>${lv}</b><small>daraja</small></div><div><b>${user?.games ?? 0}</b><small>onlayn o'yin</small></div><div><b>${user?.wins ?? 0}</b><small>g'alaba</small></div><div><b>${m.streak}</b><small>kun ketma-ket</small></div></div><p class="note">Keyingi darajagacha ${M.xpFor(lv + 1) - m.xp} tajriba.</p><button data-do="sound">Ovoz: ${['o\'chiq', 'past', 'baland'][set.sound]}</button><button data-do="voice">Diktor ovozi: ${voiceOn() ? 'yoqilgan' : 'o\'chiq'}</button><button data-do="fast">O'yin tezligi: ${set.fast ? 'tez' : 'oddiy'}</button>${user ? `<button data-do="mute">Kunlik eslatma: ${user.mute ? 'o\'chiq' : 'yoqilgan'}</button>` : ''}<button data-do="rules">Qoidalar</button>`; },
   prize: (p) => `${head('Haftalik liga', false)}<div class="won">${e3(p.place <= 3 ? `${['1st', '2nd', '3rd'][p.place - 1]}-place-medal` : 'trophy')}<p>O'tgan hafta <b>${p.place}-o'rin</b>ni oldingiz!</p>${gems(`+${p.gems}`)}</div><button class="gold big" data-do="close">Zo'r!</button>`,
 };
 function drawSheet() { const e = $('#sheet'), y = e.scrollTop; e.innerHTML = SHEETS[sheet.kind](sheet.arg); e.scrollTop = y; if (sheet.kind === 'over' && !sheet.party) { sheet.party = true; party(); } }
@@ -691,7 +718,7 @@ const DO = {
   askLoan() { closeSheet(); send({ t: 'trade', to: loanDraft.to, loan: { amt: loanDraft.amt, pct: loanDraft.pct, turns: loanDraft.turns } }); },
   pick(side, p) { const s = draft[side]; if (!s.delete(+p)) s.add(+p); drawSheet(); },
   offer() { const t = { t: draft.back ? 'counter' : 'trade', to: draft.to, ...terms() }, bad = E.badTrade(S, { ...t, from: draft.me }); if (bad) return toast(bad); closeSheet(); send(t); },
-  sound() { set.sound = (set.sound + 2) % 3; store.set('settings', set); drawSheet(); others = false; beep('turn'); }, fast() { set.fast = !set.fast; store.set('settings', set); drawSheet(); },
+  sound() { set.sound = (set.sound + 2) % 3; store.set('settings', set); drawSheet(); others = false; beep('turn'); }, voice() { setVoice(!voiceOn()); drawSheet(); }, fast() { set.fast = !set.fast; store.set('settings', set); drawSheet(); },
   pause() { gen++; busy = false; S = null; show('home'); }, quitAsk: () => openSheet('quit'),
   quit() { if (mode === 'online') DO.leaveRoom(); else leaveGame(); },
   again() { if (mode === 'online') toRoom('again'); else startLocal(E.newGame(S.players.map(({ name, bot, piece, photo, frame }) => ({ name, bot, piece, photo, frame })), S.opts), mode); },

@@ -8,7 +8,7 @@ const names = ['', 'Samandar', 'Aziza', 'Jasur'];
 http.createServer(async (q, s) => {
   const path = q.url.split('?')[0];
   if (!path.startsWith('/api/')) {
-    if (/^\/(img|snd)\/(e\/)?[\w.-]+$/.test(path)) return s.end(readFileSync(new URL('../preview' + path, import.meta.url)));
+    if (/^\/(img|snd)\/([ev]\/)?[\w.-]+$/.test(path)) return s.end(readFileSync(new URL('../preview' + path, import.meta.url)));
     s.setHeader('content-type', 'text/html'); return s.end(path === '/' ? readFileSync(new URL('../preview/index.html', import.meta.url), 'utf8').replace('<link rel="preconnect"', FAKE + '<link rel="preconnect"') : ''); }
   let b = ''; for await (const c of q) b += c;
   const id = +q.headers['x-user'];
