@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import setup from '../tgcloud/endpoints/setup.js';
-const FAKE = `<script>const u=+new URLSearchParams(location.search).get('u')||1;window.Telegram={WebApp:{initData:'x',initDataUnsafe:{},BackButton:{show(){},hide(){},onClick(f){window.tgBack=f}},HapticFeedback:{impactOccurred(){},notificationOccurred(){}},openTelegramLink(l){window.shared=l},Serverless:{call(n,i,cb){fetch('/api/'+n,{method:'POST',headers:{'x-user':u},body:JSON.stringify(i)}).then(r=>r.json()).then(r=>r.ok?cb(null,r.result):cb({type:r.type,message:r.message,parameters:r.parameters})).catch(()=>cb({type:'NET'}))}}}}</script>`;
+const FAKE = `<script>const u=+new URLSearchParams(location.search).get('u')||1;window.Telegram={WebApp:{initData:'x',initDataUnsafe:{},BackButton:{show(){},hide(){},onClick(f){window.tgBack=f}},HapticFeedback:{impactOccurred(){},notificationOccurred(){}},openTelegramLink(l){window.shared=l},isVersionAtLeast(){return true},shareMessage(id,cb){window.shared=id;setTimeout(()=>cb&&cb(true),300)},requestWriteAccess(cb){window.asked=1;setTimeout(()=>cb(true),100)},onEvent(){},Serverless:{call(n,i,cb){fetch('/api/'+n,{method:'POST',headers:{'x-user':u},body:JSON.stringify(i)}).then(r=>r.json()).then(r=>r.ok?cb(null,r.result):cb({type:r.type,message:r.message,parameters:r.parameters})).catch(()=>cb({type:'NET'}))}}}}</script>`;
 await setup({ url: 'https://app1.tgcloud.ai/' }, {});
 const names = ['', 'Samandar', 'Aziza', 'Jasur'];
 http.createServer(async (q, s) => {

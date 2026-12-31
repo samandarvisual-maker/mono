@@ -36,7 +36,7 @@ v = await poll({ code }, A); assert.equal(v.state.players.length, 3);
 assert.equal(new Set(v.state.players.map((p) => p.piece)).size, 3);
 assert(!JSON.stringify(v).includes('"id"'), 'Telegram ID chiqib ketdi');
 await fails(room({ op: 'bot', code }, B), /egasi/);
-await room({ op: 'bot', code }, A); await room({ op: 'kick', code, x: 3 }, A);
+await room({ op: 'bot', code }, A); { const w = await poll({ code, v: -1 }, A); await room({ op: 'kick', code, x: w.state.players.find((p) => p.bot).piece }, A); }
 await room({ op: 'leave', code }, C); await room({ op: 'bot', code }, A);
 await room({ op: 'start', code }, A);
 await fails(room({ op: 'join', code }, C), /boshlanib/);
@@ -92,7 +92,7 @@ await room({ op: 'back', code: c2 }, B); r = await R.load(c2); assert(!r.state.p
 await room({ op: 'create', x: 0 }, B); // boshqa xona ochsa, eskisidan chiqadi
 r = await R.load(c2); assert.equal(r.status, 'over');
 await message({ chat: { id: 5, type: 'private' }, from: { first_name: 'Ali' }, text: `/start r_${c2}` });
-assert(sent.at(-1)[1].reply_markup.inline_keyboard[0][0].web_app.url.endsWith(`?room=${c2}`));
+assert(sent.at(-1)[1].text.includes('tugagan'));
 // har kunlik sovg'a, vazifa, do'kon
 {
   const D = U(44, 'Dono'), m0 = await me({}, D); assert.equal(m0.meta.gems, 100); assert.equal(m0.meta.q.ids.length, 3); assert.equal(m0.prize, null);
@@ -117,6 +117,39 @@ assert(sent.at(-1)[1].reply_markup.inline_keyboard[0][0].web_app.url.endsWith(`?
   const again = await room({ op: 'quick' }, U(66, 'Hech')); assert.notEqual(again.code, a.code); clock += 26000; assert.equal((await poll({ code: again.code, v: -1 }, U(66, 'Hech'))).status, 'play');
   await room({ op: 'leave', code: a.code }, F); // Dono botlar bilan qoladi
   await fails(room({ op: 'create', map: 'x', x: 0 }, D).then((r) => { assert.equal(r.state.map, 'uz'); throw new Error('ok'); }), /ok/);
+}
+// belgilangan o'yin: ko'rish, qo'shilish, eslatma, boshlanish
+{
+  const { default: soon } = await import('../tgcloud/tasks/soon.js'), G = U(71, 'Gani'), H = U(72, 'Hilola'), I = U(73, 'Islom'), K = U(74, 'Kamol');
+  for (const x of [G, H, I, K]) await me({}, x);
+  const base = Math.ceil(clock / 60000) * 60000, due = base + 3600e3, to = (id) => sent.filter(([m, p]) => m === 'sendMessage' && p.chat_id === id).map(([, p]) => p.text);
+  await fails(room({ op: 'create', x: 20, due: clock + 60000 }, G), /3 daqiqa/); await fails(room({ op: 'create', x: 20, due: clock + 20 * 86400e3 }, G), /14 kun/); await fails(room({ op: 'create', x: 20, due: 'yomon' }, G), /3 daqiqa/);
+  const live = await room({ op: 'create', x: 0 }, H); await room({ op: 'bot', code: live.code }, H); await room({ op: 'start', code: live.code }, H); // Hilola boshqa o'yinda
+  sent.length = 0;
+  const g = await room({ op: 'create', x: 20, map: 'ny', due }, G), cd = g.code; assert.equal(g.due, due); assert.equal(g.left, due - clock); assert.equal((await me({}, G)).room, ''); assert.equal((await me({}, G)).plans[0].code, cd);
+  const pk = await room({ op: 'peek', code: cd }, H); assert.equal(pk.me, -1); assert.equal(pk.state.players.length, 1); assert.equal(pk.busy, false); assert.equal((await R.load(cd)).state.players.length, 1); assert(!JSON.stringify(pk).includes('"id"'));
+  assert.equal((await poll({ code: cd, v: -1 }, H)).me, -1);
+  await room({ op: 'join', code: cd }, H); await Promise.all([room({ op: 'join', code: cd }, I), room({ op: 'join', code: cd }, K)]);
+  assert.equal((await R.load(live.code)).status, 'play', 'boshqa o\'yindan chiqarib yubordi'); assert.equal((await me({}, H)).room, live.code);
+  assert.equal(to(71).filter((t) => t.includes('qo\'shildi')).length, 3); assert(to(72)[0].includes('Yozildingiz')); await room({ op: 'join', code: cd }, I); assert.equal(to(73).length, 1);
+  await room({ op: 'leave', code: cd }, K); assert.equal((await me({}, K)).plans.length, 0); assert(to(71).at(-1).includes('chiqdi'));
+  await message({ chat: { id: 5, type: 'private' }, from: {}, text: `/start r_${cd}` }); assert(sent.at(-1)[1].reply_markup.inline_keyboard[0][0].web_app.url.endsWith(`?room=${cd}`) && sent.at(-1)[1].text.includes('Hilola'));
+  assert.equal((await room({ op: 'share', code: cd }, I)).id, 'msg1'); { const p = sent.findLast(([m]) => m === 'savePreparedInlineMessage')[1]; assert(p.result.caption.includes(cd) && p.result.photo_url.endsWith('inv_ny.jpg') && p.result.reply_markup.inline_keyboard[0][0].url.includes(cd)); }
+  await fails(room({ op: 'due', code: cd, x: due + 60000 }, H), /egasi/); sent.length = 0; assert.equal((await room({ op: 'due', code: cd, x: due + 600000 }, G)).due, due + 600000); assert(to(72)[0].includes('o\'zgardi') && !to(71).length);
+  const at = due + 600000; sent.length = 0; clock = at - 200000; await soon(); assert.equal(sent.length, 0); clock = at - 118000; await soon(); clock = at - 58000; await soon(); for (const id of [71, 72, 73]) { assert.equal(to(id).length, 1); assert(to(id)[0].includes('2 daqiqadan')); }
+  await cleanup(); assert(await R.load(cd));
+  await poll({ code: cd, v: -1 }, G); clock = at + 1000; sent.length = 0; const [w] = await Promise.all([poll({ code: cd, v: -1 }, G), soon(), poll({ code: cd, v: -1 }, G)]); assert.equal((await R.load(cd)).status, 'play');
+  const fin = await R.load(cd), pl = (id) => fin.state.players.find((p) => p.id === id); assert(!pl(71).away && pl(72).away && pl(73).away); assert.equal(to(72).filter((t) => t.includes('boshlandi')).length, 1); assert.equal(to(71).filter((t) => t.includes('boshlandi')).length, 0);
+  assert.equal((await me({}, I)).room, cd); assert.equal((await me({}, H)).room, live.code); assert.equal((await me({}, G)).plans.length, 0); assert.equal((await room({ op: 'peek', code: cd }, K)).status, 'play');
+  await room({ op: 'back', code: cd }, I); assert(!(await R.load(cd)).state.players.find((p) => p.id === 73).away); await room({ op: 'leave', code: live.code }, H);
+  // hech kim kelmasa botlar bilan boshlanadi, bekor qilish, chek
+  const one = await room({ op: 'create', x: 20, due: Math.ceil(clock / 60000) * 60000 + 600000 }, K); sent.length = 0; await room({ op: 'join', code: one.code }, I); await fails(room({ op: 'cancel', code: one.code }, I), /egasi/); await room({ op: 'cancel', code: one.code }, K); assert(to(73).at(-1).includes('bekor')); await fails(room({ op: 'peek', code: one.code }, I), /topilmadi/);
+  const two = await room({ op: 'create', x: 20, due: Math.ceil(clock / 60000) * 60000 + 600000 }, K); clock += 11 * 60000; await soon(); const t2 = await R.load(two.code); assert.equal(t2.status, 'play'); assert.equal(t2.state.players.length, 3);
+  const many = []; for (let k = 0; k < 5; k++) many.push(await room({ op: 'create', x: 20, due: clock + 9e6 }, G)); await fails(room({ op: 'create', x: 20, due: clock + 9e6 }, G), /5 ta/); for (const m of many) await room({ op: 'cancel', code: m.code }, G);
+  // egasi yo'qolsa xona boshqaga o'tadi; eski xonadan chiqish yangisini buzmaydi
+  const lo = await room({ op: 'create', x: 20 }, K); await room({ op: 'join', code: lo.code }, I); await poll({ code: lo.code }, K); assert.equal((await poll({ code: lo.code }, I)).host, false); clock += 200000; assert.equal((await poll({ code: lo.code }, I)).host, true);
+  const nw = await room({ op: 'create', x: 20 }, I); await room({ op: 'leave', code: lo.code }, I); assert.equal((await me({}, I)).room, nw.code); await room({ op: 'leave', code: nw.code }, I); await room({ op: 'leave', code: lo.code }, K);
+  await message({ chat: { id: 5, type: 'private' }, from: {}, text: '/start r_ZZZZZ' }); assert(sent.at(-1)[1].text.includes('tugagan'));
 }
 // yangi hafta: o'tgan hafta mukofoti bir marta
 {

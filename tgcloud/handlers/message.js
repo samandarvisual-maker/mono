@@ -1,4 +1,6 @@
 import { api, kv } from 'sdk';
+import { db, sql } from 'sdk/db';
+import { infoText, html } from '../lib/bot.js';
 
 const RULES = `<b>Manapoliya qoidalari</b>
 
@@ -18,7 +20,13 @@ export default async function (message) {
   const room = /^r_([A-Z0-9]{5})$/.exec(arg)?.[1];
   const button = (text, to) => ({ inline_keyboard: [[{ text, web_app: { url: to } }]] });
   if (cmd === '/start' && room) {
-    await api.sendMessage({ chat_id, text: `🎲 Sizni Manapoliyaga chaqirishyapti!\nXona: ${room}`, reply_markup: button('Xonaga kirish', `${url}?room=${room}`) });
+    const r = await db.get(sql`SELECT status, state, due, host FROM rooms WHERE code = ${room}`);
+    if (!r || r.status !== 'lobby') {
+      await api.sendMessage({ chat_id, text: r?.status === 'play' ? 'Bu o\'yin allaqachon boshlangan 🎲 Kirib ko\'ring yoki o\'zingiz yangi o\'yin oching!' : 'Bu o\'yin tugagan yoki bekor qilingan 😔 O\'zingiz yangi o\'yin oching!', reply_markup: button(r?.status === 'play' ? 'O\'yinni ko\'rish' : 'O\'yin ochish', r?.status === 'play' ? `${url}?room=${room}` : url) });
+      return;
+    }
+    const state = JSON.parse(r.state), h = state.players.find((p) => p.id === r.host);
+    await api.sendMessage({ chat_id, text: `🎲 <b>${html(h?.name || 'Do\'stingiz')} sizni Manapoliyaga chaqiryapti!</b>\n\n${infoText({ ...r, state })}`, parse_mode: 'HTML', reply_markup: button('O\'yinni ko\'rish', `${url}?room=${room}`) });
   } else if (cmd === '/qoida') {
     await api.sendMessage({ chat_id, text: RULES, parse_mode: 'HTML', reply_markup: button('O\'ynash', url) });
   } else {

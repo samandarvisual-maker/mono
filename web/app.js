@@ -114,13 +114,15 @@ function show(name) {
   screen = name; closeSheet(); endEvent?.();
   safe(() => (name === 'home' && tab === 'home' ? tg?.BackButton.hide() : tg?.BackButton.show()));
   safe(() => (name === 'game' ? tg?.enableClosingConfirmation() : tg?.disableClosingConfirmation()));
-  if (name === 'home') useMap(sel); else if (name === 'lobby') useMap(room.state.map);
-  ({ home, setup, lobby: lobbyView, game: gameView })[name]();
+  if (name === 'home') useMap(sel); else if (name === 'lobby' || name === 'invite') useMap(room.state.map);
+  ({ home, setup, plan: planView, lobby: lobbyView, invite: inviteView, splash, game: gameView })[name]();
 }
 function goBack() {
   if (sheet) return sheet.kind === 'over' ? leaveGame() : closeSheet();
   if (screen === 'game') return openSheet('menu');
-  if (screen === 'lobby') return DO.leaveRoom();
+  if (screen === 'splash') return safe(() => tg.close());
+  if (screen === 'lobby') return DO.lobbyBack();
+  if (screen === 'invite') return closeRoom();
   if (screen === 'home' && tab !== 'home') return DO.tab('home');
   show('home');
 }
@@ -162,7 +164,7 @@ async function finishGame() { // natija oynasidagi mukofot
   const i = meIn(), place = S.rank.indexOf(i), people = S.players.filter((p) => !p.bot).length, mineG = gain = { n: S.n, xp: 0, pts: 0 };
   flushTally();
   try {
-    if (mode === 'online') { mineG.pts = M.leaguePts(place, people); mineG.xp = M.onlineXp(place); await wait(700); if (user) Object.assign(user, await call('me')); } else mineG.xp = await metaDo('local', { win: place === 0, map: S.opts.map });
+    if (mode === 'online') { mineG.pts = M.leaguePts(place, people); mineG.xp = M.onlineXp(place); await wait(700); if (user) setUser(await call('me')); } else mineG.xp = await metaDo('local', { win: place === 0, map: S.opts.map });
   } catch { /* internet yo'q, mukofot keyin */ }
   if (sheet?.kind === 'over') drawSheet();
 }
@@ -170,7 +172,8 @@ async function finishGame() { // natija oynasidagi mukofot
 // --- Bosh ekran: to'rtta bo'lim
 let tab = 'home', sel = store.get('map', 'uz'), topTab = 'week', topData = null;
 const e3 = (n, cls = '') => ico(`e:${n}`, cls);
-const ICONS_USED = ['e:gem-stone', 'e:house', 'e:bullseye', 'e:shopping-bags', 'e:trophy', 'e:wrapped-gift', 'e:busts-in-silhouette', 'e:robot', 'e:gear', 'e:locked', 'e:fire', 'e:1st-place-medal', 'e:2nd-place-medal', 'e:3rd-place-medal', 'e:crown', 'e:game-die', 'e:mobile-phone', 'e:check-mark-button', 'e:world-map', 'e:glowing-star', 'e:bell'];
+const ICONS_USED = ['e:gem-stone', 'e:house', 'e:bullseye', 'e:shopping-bags', 'e:trophy', 'e:wrapped-gift', 'e:busts-in-silhouette', 'e:robot', 'e:gear', 'e:locked', 'e:fire', 'e:1st-place-medal', 'e:2nd-place-medal', 'e:3rd-place-medal', 'e:crown', 'e:game-die', 'e:mobile-phone', 'e:check-mark-button', 'e:world-map', 'e:glowing-star', 'e:bell', 'e:alarm-clock'];
+document.addEventListener('pointerdown', () => comeBack());
 setTimeout(() => ICONS_USED.forEach((i) => { new Image().src = src(i); }), 1500);
 const gems = (n) => `<span class="gem">${e3('gem-stone')}${n}</span>`;
 const myFace = () => portrait({ name: user?.name || store.get('name', 'Men'), photo: user?.photo, piece: 0, frame: meta().frame });
@@ -204,9 +207,9 @@ const playMap = () => (mapOpen(sel) ? sel : M.mapOfDay(day()));
 const mapCard = (k) => { const m = MAPS[k], st = mapState(k); return `<button class="mcard ${k === sel ? 'on' : ''}" data-do="map:${k}"><img src="${sceneOf(k)}" alt="" draggable="false"><span class="tag">${esc(m.genre)}</span>${st === 'today' ? '<span class="tag free">Bugun bepul</span>' : st === 'lock' ? `<span class="tag lock">${gems(m.price)}</span>` : ''}<span class="cap"><b>${esc(m.name)}</b><small>${esc(m.line)}</small></span></button>`; };
 const TABS = {
   home() {
-    const saved = store.get('game', null), back = user?.room ? 'rejoin' : saved ? 'resume' : '', m = meta(), gift = M.canClaim(m, day()), done = m.q.got.length;
+    const pl = user?.plans || [], saved = store.get('game', null), back = user?.room ? 'rejoin' : saved ? 'resume' : '', m = meta(), gift = M.canClaim(m, day()), done = m.q.got.length;
     return `<div class="start"><h1>Manapoliya</h1><div class="maps">${MAP_KEYS.map(mapCard).join('')}</div><div class="dots">${MAP_KEYS.map((k) => `<i class="${k === sel ? 'on' : ''}"></i>`).join('')}</div>
-    <div class="acts">${back ? `<button class="cont" data-do="${back}">${e3('game-die')}<span><b>Davom ettirish</b><small>${back === 'rejoin' ? 'Onlayn o\'yiningiz kutyapti' : `${saved.round}-aylanada to'xtagan`}</small></span></button>` : ''}
+    <div class="acts">${pl.length ? `<button class="cont soon" data-do="${pl.length > 1 ? 'plans' : `openPlan:${pl[0].code}`}">${e3('alarm-clock')}<span><b>${whenOf(pl[0].due).short}</b><small>${esc(MAPS[pl[0].map].name)}, ${pl[0].n} kishi${pl.length > 1 ? `, yana ${pl.length - 1} ta o'yin` : ''}</small></span><i data-left="${pl[0].at}"></i></button>` : ''}${back ? `<button class="cont" data-do="${back}">${e3('game-die')}<span><b>Davom ettirish</b><small>${back === 'rejoin' ? 'Onlayn o\'yiningiz kutyapti' : `${saved.round}-aylanada to'xtagan`}</small></span></button>` : ''}
     <button class="play" data-do="quick"><b>O'YNASH</b><small>${online ? (user?.on > 1 ? `Hozir ${user.on} kishi onlayn` : 'Onlayn raqib o\'zi topiladi') : 'Onlayn raqiblar bilan'}</small></button>
     <div class="duo"><button data-do="online">${e3('busts-in-silhouette')}Do'stlar bilan</button><button data-do="bots">${e3('robot')}Botlarga qarshi</button></div>
     <div class="tiles"><button class="${gift ? 'hot' : ''}" data-do="gift">${e3('wrapped-gift')}<b>${gift ? 'Sovg\'a!' : 'Olindi'}</b><small>${m.streak ? `${m.streak}-kun` : 'Har kuni'}</small></button><button data-do="tab:quests">${e3('bullseye')}<b>${done} / 3</b><small>Vazifalar</small></button><button data-do="tab:top">${e3('trophy')}<b>${user?.wpts || 0}</b><small>Liga</small></button></div></div></div>`;
@@ -229,7 +232,7 @@ const TABS = {
     const d = topData, list = d?.[topTab] || [], medal = ['1st', '2nd', '3rd'];
     return `<div class="pane"><section class="panel"><div class="chips"><button class="${topTab === 'week' ? 'on' : ''}" data-do="topTab:week">Shu hafta</button><button class="${topTab === 'all' ? 'on' : ''}" data-do="topTab:all">Hamma vaqt</button></div>
     ${topTab === 'week' ? `<p class="note">Dushanbagacha ${M.weekEnds(day())} kun. Mukofot: 1-o'rin ${M.LEAGUE[0][1]}, 2-3 o'rin ${M.LEAGUE[1][1]}, 10 gacha ${M.LEAGUE[2][1]}, 50 gacha ${M.LEAGUE[3][1]} gavhar.</p>` : ''}
-    ${!online ? '<p>Liga Telegram botning ichida ishlaydi.</p>' : !d ? '<p class="note">Yuklanyapti…</p>' : list.length ? `<div>${list.map((p, k) => `<div class="rank ${p.me ? 'me' : ''}">${k < 3 ? e3(`${medal[k]}-place-medal`, 'md') : `<b>${k + 1}</b>`}<span class="rf">${portrait({ ...p, piece: k % 6 })}</span><span><b>${esc(p.name)}</b><small>${p.lv}-daraja, ${p.wins} g'alaba</small></span><b>${p.pts}</b></div>`).join('')}</div>${topTab === 'week' && d.place > 50 ? `<p>Sizning o'rningiz: <b>${d.place}</b></p>` : ''}` : '<p>Bu hafta hali hech kim yo\'q. Bitta onlayn o\'yin o\'ynang va birinchi bo\'ling!</p>'}</section></div>`;
+    ${!online ? '<p>Liga Telegram botning ichida ishlaydi.</p>' : !d ? '<p class="note">Yuklanyapti…</p>' : list.length ? `<div>${list.map((p, k) => `<div class="rank ${p.me ? 'me' : ''}">${k < 3 ? e3(`${medal[k]}-place-medal`, 'md') : `<b>${k + 1}</b>`}<span class="rf">${portrait({ ...p, piece: k % 6 })}</span><span><b>${esc(p.name)}</b><small>${p.lv}-daraja, ${p.wins} g'alaba</small></span><b>${p.pts}</b></div>`).join('')}</div>${topTab === 'week' && d.place > 50 ? `<p>Sizning o'rningiz: <b>${d.place}</b></p>` : ''}` : `<div class="won">${e3('trophy')}<p><b>Birinchi o'rin hali bo'sh!</b></p><p class="note">Bitta onlayn o'yin o'ynang, liga jadvali sizdan boshlanadi.</p></div><button class="go big" data-do="quick">O'ynash</button>`}</section></div>`;
   },
 };
 function giftGrid() {
@@ -251,22 +254,92 @@ function setup() {
   ${limits(limit)}<button class="go big" data-do="startLocal">Boshlash</button></div>`;
 }
 
+// --- Vaqt
+const OY = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'], KUN = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba', 'juma', 'shanba'];
+const two = (n) => String(n).padStart(2, '0'), dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+function whenOf(ms) {
+  const d = new Date(ms), k = Math.round((dayStart(d) - dayStart(new Date())) / 864e5), time = `${two(d.getHours())}:${two(d.getMinutes())}`, date = `${d.getDate()}-${OY[d.getMonth()]}`;
+  const near = k === 0 ? 'Bugun' : k === 1 ? 'Ertaga' : '';
+  return { time, date: `${near || KUN[d.getDay()][0].toUpperCase() + KUN[d.getDay()].slice(1)}, ${date}`, short: `${near || date}, ${time}` };
+}
+const leftText = (ms) => { const t = Math.ceil(Math.max(0, ms) / 1000), m = Math.floor(t / 60); return t <= 0 ? 'hozir' : m < 60 ? `${m}:${two(t % 60)}` : m < 1440 ? `${Math.floor(m / 60)} soat ${m % 60} daq` : `${Math.floor(m / 1440)} kun ${Math.floor(m % 1440 / 60)} soat`; };
+setInterval(() => document.querySelectorAll('[data-left]').forEach((e) => { const t = leftText(e.dataset.left - Date.now()); if (e.textContent !== t) e.textContent = t; }), 400);
+let plan = { mode: 'now', day: '', time: '21:00' };
+const up5 = (ms) => Math.ceil(ms / 3e5) * 3e5;
+const evening = () => { const d = new Date(); d.setHours(21, 0, 0, 0); return d.getTime() - Date.now() > 6e5 ? d.getTime() : d.getTime() + 864e5; };
+const iso = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+function planDue() { // 0: hozir, NaN: noto'g'ri
+  if (plan.mode === 'now') return 0;
+  if (plan.mode === 'eve') return evening();
+  if (plan.mode === 'own') return new Date(`${plan.day}T${plan.time}`).getTime();
+  return up5(Date.now() + plan.mode * 6e4);
+}
+function planNote() {
+  const t = planDue();
+  if (!t) return t === 0 ? 'Do\'stlar yig\'ilgach, o\'zingiz boshlaysiz.' : 'Kun va soatni tanlang.';
+  if (t - Date.now() < 18e4) return 'Bu vaqt o\'tib ketgan yoki juda yaqin. Keyinroq vaqt tanlang.';
+  if (t - Date.now() > 14 * 864e5) return 'Ko\'pi bilan 14 kun oldin belgilash mumkin.';
+  const w = whenOf(t); return `${w.date}, soat ${w.time}. Bot 2 daqiqa qolganda hammaga eslatadi.`;
+}
+const planOk = () => { const t = planDue(); return t === 0 || (t - Date.now() >= 18e4 && t - Date.now() <= 14 * 864e5); };
+function whenBox(now = true) {
+  const o = [...(now ? [['now', 'Hozir']] : []), ['30', '30 daqiqadan keyin'], ['60', '1 soatdan keyin'], ['eve', `${whenOf(evening()).short}`], ['own', 'Kun va soat tanlash']], d = new Date();
+  if (!plan.day) plan.day = iso(new Date(d.getTime() + 864e5));
+  return `<div class="chips wch">${o.map(([k, t]) => `<button class="${plan.mode === k ? 'on' : ''}" data-do="when:${k}">${t}</button>`).join('')}</div>
+  ${plan.mode === 'own' ? `<div class="dt"><label>Kun<input type="date" id="pday" value="${plan.day}" min="${iso(d)}" max="${iso(new Date(d.getTime() + 14 * 864e5))}"></label><label>Soat<input type="time" id="ptime" value="${plan.time}"></label></div>` : ''}<p class="note" id="pnote">${planNote()}</p>`;
+}
+const wall = (k) => `<img class="wall" src="${sceneOf(k)}" alt="">`;
+function splash(err) {
+  $('#screen').innerHTML = `<div class="hunt">${wall(sel)}<h1 class="lg">Manapoliya</h1>${err ? `<p>${esc(err)}</p><button class="gold big" data-do="retry">Qayta urinish</button><button data-do="bots">Botlarga qarshi o'ynash</button>` : '<div class="ld" role="status" aria-label="Yuklanyapti"><i></i><i></i><i></i></div>'}</div>`;
+}
+// Do'stlar bilan yangi o'yin: qachon, qayerda, qancha
+function planView() {
+  const top = $('.page')?.scrollTop || 0;
+  $('#screen').innerHTML = `<div class="room">${wall(playMap())}<div class="page"><div class="bar"><button data-do="home" aria-label="Orqaga">‹</button><h2>Do'stlar bilan</h2></div>
+  <form class="box codebox" id="codef"><label for="codein"><b>Kod berishganmi?</b></label><input id="codein" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="ABCDE"><button class="gold">Ko'rish</button></form>
+  <div class="box"><h3>O'yin qachon?</h3>${whenBox()}</div>${mapRow(playMap())}${limits(limit)}</div>
+  <div class="cta"><button class="go big" data-do="create" ${planOk() ? '' : 'disabled'}>Yaratish va ulashish</button></div></div>`;
+  $('.page').scrollTop = top;
+}
+
 // --- Onlayn xona zali
 const inviteLink = () => (user.bot.main ? `https://t.me/${user.bot.name}?startapp=${room.code}` : `https://t.me/${user.bot.name}?start=r_${room.code}`);
+const pmOk = () => !tg || !!(tg.initDataUnsafe?.user?.allows_write_to_pm || user?.pm);
+// Bot xabar yozishi uchun Telegramning o'z oynasi orqali ruxsat so'raydi
+const askWrite = () => new Promise((ok) => {
+  if (pmOk() || !tg?.requestWriteAccess) return ok(pmOk());
+  const end = (y) => { if (y && user) user.pm = true; ok(!!y); };
+  try { tg.requestWriteAccess(end); } catch { end(false); }
+  setTimeout(() => ok(false), 20000);
+});
+const roomHero = (r, text) => { const s = r.state, w = r.due ? whenOf(r.due) : null; return `<section class="rh"><img src="${sceneOf(s.map || 'uz')}" alt=""><div><p>${text}</p>${w ? `<h1>${w.time}</h1><h3>${w.date}</h3><span class="cd">Boshlanishiga <b data-left="${endAt}">${leftText(endAt - Date.now())}</b></span>` : `<h1 class="nm">${esc(MAPS[s.map || 'uz'].name)}</h1>`}<div class="facts">${w ? `<span>${esc(MAPS[s.map || 'uz'].name)}</span>` : ''}<span>${s.limit ? `${s.limit} aylana` : 'Oxirigacha'}</span><span>Kod: <b>${r.code}</b></span></div></div></section>`; };
+const roomFaces = (r, live) => { const l = r.state.players, kick = live && r.host; return `<div class="box"><h3>O'yinchilar: ${l.length} / 6</h3><div class="party">${l.map((p, i) => `<div class="pf">${i === r.me && live ? `<button class="pb" data-do="myPiece" aria-label="Rangimni almashtirish">${portrait(p)}<em></em></button>` : `<span class="pb">${portrait(p)}</span>`}${kick && i !== r.me ? `<button class="kx" data-do="kick:${p.piece}" aria-label="${esc(p.name)}ni chiqarish">×</button>` : ''}<b>${i === r.me ? 'Siz' : esc(p.name)}</b><small>${p.host ? 'xona egasi' : p.bot ? 'bot' : p.lv ? `${p.lv}-daraja` : ''}</small></div>`).join('')}${live ? Array.from({ length: 6 - l.length }, () => '<button class="pf free" data-do="share"><span class="pb">+</span><b>Chaqirish</b></button>').join('') : ''}</div>${kick && l.length < 6 ? '<button data-do="roomBot">Bot qo\'shish</button>' : ''}</div>`; };
+function inviteView() { // havoladan kelgan odam: avval ko'radi, keyin o'zi qo'shiladi
+  const r = room, l = r.state.players, h = l.find((p) => p.host) || l[0], full = l.length >= 6 && !l.some((p) => p.bot), open = r.status === 'lobby', top = $('.page')?.scrollTop || 0;
+  const who = `<b>${esc(h?.name || 'Do\'stingiz')}</b> sizni o'yinga chaqiryapti`;
+  $('#screen').innerHTML = `<div class="room">${wall(r.state.map || r.state.opts?.map || 'uz')}<div class="page"><div class="bar"><button data-do="homeOut" aria-label="Bosh ekran">‹</button><h2>Taklif</h2></div>
+  ${open ? roomHero(r, who) + roomFaces(r, false) : `<div class="box won">${e3('game-die')}<h2>${r.status === 'play' ? 'O\'yin boshlanib ketgan' : 'Bu o\'yin tugagan'}</h2><p class="note">${r.status === 'play' ? 'Bu safar kechikdingiz.' : ''} O'zingiz yangi o'yin ochib, do'stlarni chaqiring.</p></div>${roomFaces({ ...r, me: -1 }, false)}`}
+  ${open && r.busy ? '<p class="box warn">Hozir boshqa onlayn o\'yindasiz. Bunga qo\'shilsangiz, u o\'yinda taslim bo\'lasiz.</p>' : ''}</div>
+  <div class="cta">${open ? `<button class="go big" data-do="joinRoom" ${full || sending ? 'disabled' : ''}>${full ? 'Joy qolmagan' : 'Qo\'shilish'}</button>` : '<button class="go big" data-do="online">Yangi o\'yin ochish</button>'}</div></div>`;
+  $('.page').scrollTop = top;
+}
 function lobbyView() {
-  const { state: s, host, me, code } = room;
+  const { state: s, host, me } = room;
   if (room.pub) { // raqib qidirish
     const n = s.players.length;
-    $('#screen').innerHTML = `<div class="hunt"><img class="wall" src="${sceneOf(s.map)}" alt=""><button class="hx" data-do="leaveRoom" aria-label="Bekor qilish">×</button><h2>Raqib qidiryapmiz</h2><p>${esc(MAPS[s.map].name)} xaritasi, 20 aylana</p>
+    $('#screen').innerHTML = `<div class="hunt">${wall(s.map)}<button class="hx" data-do="leaveRoom" aria-label="Bekor qilish">×</button><h2>Raqib qidiryapmiz</h2><p>${esc(MAPS[s.map].name)} xaritasi, 20 aylana</p>
     <div class="radar"><i></i><i></i><i></i><span class="c">${portrait(s.players[me] || s.players[0])}</span>${[0, 1, 2].map((k) => { const p = s.players.filter((_, i) => i !== me)[k]; return `<span class="o o${k} ${p ? 'in' : ''}">${p ? portrait(p) : '<b>?</b>'}</span>`; }).join('')}</div>
     <h3>${n > 1 ? `${n - 1} raqib topildi!` : 'Hozircha birinchi sizsiz'}</h3><p>O'yin <b id="huntT">${Math.ceil(Math.max(0, endAt - Date.now()) / 1000)}</b> soniyadan keyin boshlanadi. Bo'sh joylarni botlar egallaydi.</p></div>`;
     return;
   }
-  $('#screen').innerHTML = `<div class="page"><div class="bar"><button data-do="leaveRoom" aria-label="Chiqish">‹</button><h2>Xona</h2></div>
-  <div class="box code"><span class="note">Xona kodi</span><b>${code}</b><button class="go big" data-do="share">Do'stlarni chaqirish</button><button data-do="copy">Havolani nusxalash</button></div>
-  <div class="box"><h3>O'yinchilar: ${s.players.length} / 6</h3>${s.players.map((p, i) => `<div class="seat"><button class="pc" ${i === me ? 'data-do="myPiece"' : 'tabindex="-1"'} aria-label="${TINTS[p.piece]}">${portrait(p)}</button><b>${esc(p.name)}${i === me ? ' (siz)' : ''}</b><span class="note">${p.bot ? 'bot' : p.host ? 'xona egasi' : p.lv ? `${p.lv}-daraja` : ''}</span>${host && i !== me ? `<button class="x" data-do="kick:${i}" aria-label="Chiqarish">×</button>` : '<span></span>'}</div>`).join('')}
-  ${host && s.players.length < 6 ? '<button data-do="roomBot">+ Bot qo\'shish</button>' : ''}<p class="note">Rangingizni almashtirish uchun rasmingizga bosing.</p></div>${mapRow(s.map || 'uz', host)}
-  ${host ? `${limits(s.limit)}<button class="go big" data-do="startRoom" ${s.players.length < 2 ? 'disabled' : ''}>${s.players.length < 2 ? 'Do\'st kutilyapti' : 'Boshlash'}</button>` : '<p class="dark">Xona egasi boshlashini kutyapmiz. Oynani yopmang.</p>'}</div>`;
+  const n = s.players.length, top = $('.page')?.scrollTop || 0, x = $('.mrowx')?.scrollLeft || 0;
+  $('#screen').innerHTML = `<div class="room">${wall(s.map || 'uz')}<div class="page"><div class="bar"><button data-do="lobbyBack" aria-label="Orqaga">‹</button><h2>${room.due ? 'Belgilangan o\'yin' : 'Xona'}</h2></div>
+  ${roomHero(room, room.due ? 'O\'yin vaqti' : 'Do\'stlar yig\'ilyapti')}
+  <button class="gold big shr" data-do="share">${e3('busts-in-silhouette')}Guruhga ulashish</button>
+  ${room.due && !pmOk() ? '<button class="box warn" data-do="allow"><b>Bot sizga eslata olmaydi.</b> Ruxsat berish uchun bosing.</button>' : ''}${roomFaces(room, true)}
+  ${host ? `${room.due ? '<div class="box duo2"><button data-do="retime">Vaqtni o\'zgartirish</button><button data-do="cancelAsk">Bekor qilish</button></div>' : ''}${mapRow(s.map || 'uz')}${limits(s.limit)}` : room.due ? '<button class="ghost" data-do="leaveAsk">O\'yindan chiqish</button>' : ''}</div>
+  <div class="cta">${host ? `<button class="go big" data-do="startRoom" ${n < 2 ? 'disabled' : ''}>${n < 2 ? (room.due ? 'Do\'stlaringizni chaqiring' : 'Do\'st kutilyapti') : room.due ? 'Vaqtini kutmay boshlash' : 'Boshlash'}</button>` : `<p>${room.due ? 'Vaqti kelganda o\'zi boshlanadi. Bemalol chiqib turing, bot eslatadi.' : 'Xona egasi boshlashini kutyapmiz. Oynani yopmang.'}</p>`}</div></div>`;
+  $('.page').scrollTop = top; if ($('.mrowx')) $('.mrowx').scrollLeft = x;
 }
 setInterval(() => { const e = $('#huntT'); if (e) e.textContent = Math.ceil(Math.max(0, endAt - Date.now()) / 1000); }, 250);
 
@@ -381,7 +454,7 @@ function dock() {
   const act = (t) => `act:${t}`;
   if (!can) {
     const me = my >= 0 ? S.players[my] : null;
-    main = S.phase === 'over' ? b('go', 'result', 'Natija') : `<div class="wait">${me?.out && !busy ? 'Siz bankrot bo\'ldingiz. Tomosha qilyapsiz' : `${esc(nm(turnOf))} ${S.trade && !busy ? 'taklifni o\'ylayapti' : 'yuryapti'}…`}</div>`;
+    main = S.phase === 'over' ? b('go', 'result', 'Natija') : me?.away && !me.out ? b('gold', 'wake', 'Qaytdim! Botdan boshqaruvni olish') : `<div class="wait">${me?.out && !busy ? 'Siz bankrot bo\'ldingiz. Tomosha qilyapsiz' : `${esc(nm(turnOf))} ${S.trade && !busy ? 'taklifni o\'ylayapti' : 'yuryapti'}…`}</div>`;
   } else if (S.trade) main = b('go', 'answer', 'Taklifni ko\'rish');
   else if (S.phase === 'roll') main = p.jail ? b('go', act('roll'), 'Juft tashlash') + b('gold', act(p.card ? 'card' : 'bail'), p.card ? 'Ozodlik qog\'ozi' : 'To\'lash 50', !p.card && p.cash < E.BAIL) : b('go', act('roll'), hot ? `${esc(p.name)}, zar tashlang` : 'Zar tashlash');
   else if (S.phase === 'buy') { const c = CELLS[p.pos]; main = b('go', act('buy'), `Sotib olish ${c.price}`, p.cash < c.price) + b('white', act('auction'), 'Auksion'); }
@@ -503,12 +576,14 @@ function startLocal(s, m) {
 function take(v) { // serverdan yangi ko'rinish
   if (!room || v.code !== room.code) return;
   if (v.same) { endAt = Date.now() + v.left; return; }
+  if (room.peek) { if (v.v > room.v) { room = { ...v, peek: true, busy: room.busy }; endAt = Date.now() + v.left; if (screen === 'invite') inviteView(); } return; }
   if (v.v <= room.v) return;
   const was = room.status;
   if (busy) { queued = v; return; }
   if (v.me < 0 && v.status === 'lobby' && was === 'lobby') { toast('Xona egasi sizni chiqardi'); closeRoom(); return; }
   room = v; endAt = Date.now() + v.left; span = Math.max(1, v.left);
   if (v.status === 'lobby') { if (was !== 'lobby') { gen++; S = null; user.room = v.code; show('lobby'); } else if (screen === 'lobby') { useMap(v.state.map); lobbyView(); } return; }
+  user.room = v.status === 'over' ? '' : v.code;
   S = E.upgrade(v.state); useMap(S.opts.map);
   if (was === 'lobby' || screen !== 'game') { shown = was === 'lobby' ? 0 : S.n; line = `Navbat: ${nm(S.cur)}`; face = S.dice; pop = '\0'; at = S.players.map((p) => (was === 'lobby' ? 0 : p.pos)); show('game'); }
   if (v.status === 'over' && user) user.room = '';
@@ -519,19 +594,26 @@ async function onlinePlay() {
   if (!await present(my)) return;
   if (queued) { const q = queued; queued = null; take(q); }
 }
-function openRoom(v) { room = { ...v, v: 0, status: v.status === 'lobby' ? 'lobby' : 'join' }; mode = 'online'; S = null; busy = false; queued = null; gen++; user.room = v.code; if (v.status === 'lobby') { room = v; show('lobby'); } else take(v); loop(); }
-function closeRoom() { gen++; room = null; S = null; busy = false; queued = null; if (user) user.room = ''; show('home'); }
+function openRoom(v) { room = { ...v, v: 0, status: v.status === 'lobby' ? 'lobby' : 'join' }; mode = 'online'; S = null; busy = false; queued = null; gen++; endAt = Date.now() + v.left; if (!v.due) user.room = v.code; if (v.status === 'lobby') { room = v; show('lobby'); } else { take(v); setTimeout(comeBack, 400); } loop(); }
+function openPeek(v) { room = { ...v, peek: true }; mode = 'online'; S = null; busy = false; queued = null; gen++; endAt = Date.now() + v.left; show('invite'); loop(); }
+// Uxlab qolgandan keyin qaytish: bot o'rnidan turadi
+const iAmAway = () => mode === 'online' && room?.status === 'play' && room.me >= 0 && !!room.state.players[room.me]?.away;
+function comeBack() { if (iAmAway() && !sending && !document.hidden) toRoom('back'); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) comeBack(); });
+const refreshMe = () => { if (online) return call('me').then((u) => { setUser(u); if (screen === 'home') home(); }).catch(() => {}); };
+function setUser(u) { const pm = user?.pm; user = u; user.pm = pm; for (const p of u.plans || []) p.at = Date.now() + p.left; }
+function closeRoom() { gen++; if (user && room && !room.peek && !room.due) user.room = ''; room = null; S = null; busy = false; queued = null; tab = 'home'; show('home'); refreshMe(); }
 let looping = false;
 async function loop() {
   if (looping) return;
   looping = true;
   while (room) {
     const my = room.status === 'play' && mine();
-    await wait(document.hidden ? 5000 : room.pub && room.status === 'lobby' ? 1200 : my ? 3500 : room.status === 'over' ? 6000 : 1500);
+    await wait(document.hidden ? 5000 : room.pub && room.status === 'lobby' ? 1200 : my ? 3500 : room.status === 'over' ? 6000 : room.status === 'lobby' && room.due && endAt - Date.now() > 9e4 ? 4000 : 1500);
     if (!room || document.hidden) continue;
     const code = room.code;
     try { const v = await call('poll', { code, v: Math.max(room.v, queued?.v || 0) }); lost = 0; if (room?.code === code) take(v); } catch (e) {
-      if (e.code === 'NO_ROOM') { toast(e.message); closeRoom(); } else if (++lost === 3) toast(e.message);
+      if (e.code === 'NO_ROOM') { const d = room.due; closeRoom(); toast(d ? 'O\'yin bekor qilindi' : e.message); } else if (++lost === 3) toast(e.message);
     }
   }
   looping = false;
@@ -565,12 +647,33 @@ async function toRoom(op, x) {
   try { take(await call('room', { op, code: room.code, x })); } catch (e) { toast(e.message); }
   sending = false;
 }
-async function enter(op, code, x, map) {
+async function enter(op, code, x, map, due) {
   try {
-    if (!user) user = await call('me');
-    openRoom(await call('room', { op, code, x, map }));
-  } catch (e) { if (user && op === 'join') user.room = user.room === code ? '' : user.room; toast(e.message); show('home'); }
+    if (!user) setUser(await call('me'));
+    openRoom(await call('room', { op, code, x, map, due }));
+    return true;
+  } catch (e) { if (user && op === 'join') user.room = user.room === code ? '' : user.room; if (['splash', 'home'].includes(screen) || op === 'join') show('home'); toast(e.message); return false; }
 }
+async function enterCode(code) { // kod yoki havola: a'zo bo'lsa kiradi, bo'lmasa faqat ko'rsatadi
+  try {
+    const v = await call('room', { op: 'peek', code });
+    if (v.me >= 0 && v.status !== 'over') return enter('join', code);
+    openPeek(v);
+  } catch (e) { if (screen !== 'plan') show('home'); if (e.code === 'NO_ROOM') openSheet('gone'); else toast(e.message); }
+}
+async function shareRoom() { // tayyor xabar: Telegram guruh tanlatadi. Eski Telegramda oddiy havola ketadi
+  const code = room.code, w = room.due ? whenOf(room.due) : null;
+  const old = () => safe(() => tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(inviteLink())}&text=${encodeURIComponent(`Manapoliya o'ynaymizmi? ${w ? `${w.date}, soat ${w.time}` : 'Xonam tayyor, kel!'}`)}`));
+  if (!safe(() => tg.isVersionAtLeast('8.0')) || !tg.shareMessage) return old();
+  try {
+    const { id } = await call('room', { op: 'share', code });
+    if (!id) return old();
+    shareOld = old;
+    tg.shareMessage(id, (ok) => { if (ok) { shareOld = null; toast('Taklif yuborildi!'); } });
+  } catch { old(); }
+}
+let shareOld = null;
+safe(() => tg?.onEvent('shareMessageFailed', (e) => { const f = shareOld; shareOld = null; if (f && e?.error !== 'USER_DECLINED') f(); }));
 
 // --- Oynalar
 function openSheet(kind, arg) { sheet = { kind, arg }; drawSheet(); $('#shade').hidden = false; $('#sheet').scrollTop = 0; $('#sheet').focus({ preventScroll: true }); }
@@ -600,8 +703,10 @@ const terms = () => ({ give: [...draft.give], get: [...draft.get], gc: draft.gc,
 const loanDraft = { bank: 200, amt: 100, pct: 5, turns: 5, to: -1 };
 const bankNote = (a) => { const f = Math.ceil(a * E.BANK_PCT / 100); return `Darrov ${a + f} tanga qarz bo'ladi, har navbatingizda yana +${f}. ${E.BANK_TURNS} navbat ichida qaytarasiz, ko'pi bilan ${a + f * (E.BANK_TURNS + 1)}.`; };
 
+const optRow = (t, v, d) => `<button class="opt" data-do="${d}"><span>${t}</span><b>${v}</b></button>`;
+const options = () => `${optRow('Ovoz', ['o\'chiq', 'past', 'baland'][set.sound], 'sound')}${optRow('Diktor', voiceOn() ? 'yoqilgan' : 'o\'chiq', 'voice')}${optRow('O\'yin tezligi', set.fast ? 'tez' : 'oddiy', 'fast')}`;
 const SHEETS = {
-  menu: () => `${head('Menyu')}<button data-do="sound">Ovoz: ${['o\'chiq', 'past', 'baland'][set.sound]}</button><button data-do="voice">Diktor ovozi: ${voiceOn() ? 'yoqilgan' : 'o\'chiq'}</button><button data-do="fast">Tezlik: ${set.fast ? 'tez' : 'oddiy'}</button><button data-do="rules">Qoidalar</button>${mode === 'online' ? '' : '<button data-do="pause">Bosh ekranga chiqish (o\'yin saqlanadi)</button>'}<button class="go" data-do="quitAsk">${mode === 'online' ? 'Taslim bo\'lib chiqish' : 'O\'yinni tugatish'}</button>`,
+  menu: () => `${head('Menyu')}${options()}<button data-do="rules">Qoidalar</button>${mode === 'online' ? '' : '<button data-do="pause">Bosh ekranga chiqish (o\'yin saqlanadi)</button>'}<button class="go" data-do="quitAsk">${mode === 'online' ? 'Taslim bo\'lib chiqish' : 'O\'yinni tugatish'}</button>`,
   quit: () => `${head('Aniqmi?')}<p>${mode === 'online' ? 'Hamma mulkingiz bankka qaytadi va o\'yin sizsiz davom etadi.' : 'Bu o\'yin o\'chadi, qaytarib bo\'lmaydi.'}</p><button class="go big" data-do="quit">Ha, chiqaman</button><button class="big" data-do="close">O'ynayman</button>`,
   rules: () => `${head('Qoidalar')}<ol class="rules">${RULES.map((r) => `<li>${r}</li>`).join('')}</ol><p class="note">Diktor ovozi sun'iy: Gapiring by Gapi (gapi.uz), Kyutai Pocket TTS asosida, CC BY 4.0.</p>`,
   deed: (i) => `${head(esc(CELLS[i].name))}<div style="display:grid;justify-items:center">${deed(i)}</div><p class="note">${S.own[i] >= 0 ? `Egasi: ${esc(nm(S.own[i]))}${S.mort[i] ? ', garovda' : ''}` : 'Hali hech kimniki emas'}</p>${S.mods[i] ? `<p><b>Voqea sababli ijara ×${S.mods[i].k}</b>, ${S.mods[i].until}-aylana oxirigacha</p>` : ''}${mine() && !S.trade && S.cur === E.actor(S) && ['roll', 'end', 'buy', 'debt'].includes(S.phase) && S.trades < E.TRADES_PER_TURN && S.own[i] >= 0 && S.own[i] !== S.cur && E.canTrade(S, S.own[i], i) ? `<button class="go big" data-do="want:${i}">Sotib olishni taklif qilish</button>` : ''}`,
@@ -651,11 +756,15 @@ const SHEETS = {
   emotes: () => `${head('Reaksiya')}<div class="emos">${EMOTES.map((e, i) => `<button data-do="emote:${i}">${e}</button>`).join('')}</div>`,
   pieces: () => `${head('Rangni tanlang')}<div class="chips tint">${TINTS.map((n, i) => { const o = room.state.players.find((p) => p.piece === i && !p.bot); return `<button data-do="takePiece:${i}" ${o ? 'disabled' : ''}><i style="background:${COLORS[i]}"></i>${n}</button>`; }).join('')}</div>`,
   over: () => `${head(`${esc(nm(S.winner))} yutdi!`, false)}<div>${S.rank.map((i, k) => `<div class="rank ${mode === 'online' && i === room?.me ? 'me' : ''}"><b>${k + 1}</b><span class="rf" style="background:${col(i)}">${portrait(S.players[i])}</span><span>${esc(nm(i))}</span>${S.players[i].out ? '<small>bankrot</small>' : coin(E.worth(S, i))}</div>`).join('')}</div>${gain ? `<div class="gain">${e3('glowing-star')}<b>+${gain.xp || 0} tajriba</b>${gain.pts ? `${e3('trophy')}<b>+${gain.pts} liga ochkosi</b>` : ''}${ready() ? `<span>${ready()} ta mukofot sizni kutyapti</span>` : ''}</div>` : ''}<button class="go big" data-do="again">Yana o'ynash</button><button class="big" data-do="leaveOver">Bosh ekran</button>`,
-  join: () => `${head('Do\'stlar bilan onlayn')}<button class="go big" data-do="create">Xona ochish</button><label for="codein"><b>Yoki xona kodini yozing</b></label><div class="seat" style="grid-template-columns:1fr auto"><input id="codein" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="ABCDE"><button class="gold" data-do="joinCode">Kirish</button></div>`,
+  gone: () => `${head('O\'yin topilmadi')}<p>Bu o'yin tugagan, bekor qilingan yoki kod xato yozilgan.</p><button class="go big" data-do="online">Yangi o'yin ochish</button>`,
+  plans: () => `${head('Belgilangan o\'yinlar')}${user.plans.map((p) => `<button class="cont soon" data-do="openPlan:${p.code}">${e3('alarm-clock')}<span><b>${whenOf(p.due).short}</b><small>${esc(MAPS[p.map].name)}, ${p.n} kishi${p.host ? ', siz ochgansiz' : ''}</small></span><i data-left="${p.at}"></i></button>`).join('')}`,
+  retime: () => `${head('Vaqtni o\'zgartirish')}${whenBox(false)}<button class="go big" id="psave" data-do="saveTime" ${planOk() ? '' : 'disabled'}>Saqlash</button><p class="note">Yozilganlarning hammasiga bot xabar beradi.</p>`,
+  cancelAsk: () => `${head('Bekor qilasizmi?')}<p>O'yin o'chadi va yozilganlarning hammasiga bot xabar beradi.</p><button class="go big" data-do="cancelPlan">Ha, bekor qilish</button><button class="big" data-do="close">Yo'q, qolsin</button>`,
+  leaveAsk: () => `${head('Chiqasizmi?')}<p>${room.due ? 'O\'yinchilar ro\'yxatidan o\'chasiz, bot ham eslatmaydi.' : 'Xonadan chiqasiz. Qaytish uchun havola yoki kod kerak bo\'ladi.'}</p><button class="go big" data-do="leaveRoom">Ha, chiqaman</button><button class="big" data-do="close">Qolaman</button>`,
   offline: () => `${head('Onlayn o\'yin')}<p>Begona raqiblar va do'stlar bilan onlayn o'yin, liga va sovg'alar Telegram botning ichida ishlaydi. Bu yerda botlarga qarshi o'ynab ko'ring.</p><button class="go big" data-do="bots">Botlarga qarshi</button>`,
   gift: () => `${head('Kunlik sovg\'a')}<p>Har kuni kiring, sovg'a kattalashib boradi. Bir kun qoldirsangiz, boshidan boshlanadi.</p>${giftGrid()}<button class="gold big" data-do="claim" ${M.canClaim(meta(), day()) ? '' : 'disabled'}>${M.canClaim(meta(), day()) ? `Olish: +${M.GIFTS[M.nextGift(meta(), day())]} gavhar` : 'Bugungisi olindi'}</button>`,
   unlock: (k) => `${head(esc(MAPS[k].name))}<img class="ulk" src="${sceneOf(k)}" alt=""><p>${esc(MAPS[k].line)}. 18 ta yangi shahar, o'z voqealari va o'z ko'rinishi bor.</p>${meta().gems >= MAPS[k].price ? `<button class="gold big" data-do="buy:map:${k}">${gems(MAPS[k].price)} ga ochish</button>` : `<button class="big" disabled>${gems(MAPS[k].price)} kerak, sizda ${meta().gems}</button><p class="note">Kunlik sovg'a va vazifalar bilan yig'asiz. Har kuni bitta xarita hammaga bepul ochiladi.</p>`}`,
-  settings: () => { const m = meta(), lv = M.levelOf(m.xp); return `${head(esc(user?.name || 'Sozlamalar'))}<div class="stats"><div><b>${lv}</b><small>daraja</small></div><div><b>${user?.games ?? 0}</b><small>onlayn o'yin</small></div><div><b>${user?.wins ?? 0}</b><small>g'alaba</small></div><div><b>${m.streak}</b><small>kun ketma-ket</small></div></div><p class="note">Keyingi darajagacha ${M.xpFor(lv + 1) - m.xp} tajriba.</p><button data-do="sound">Ovoz: ${['o\'chiq', 'past', 'baland'][set.sound]}</button><button data-do="voice">Diktor ovozi: ${voiceOn() ? 'yoqilgan' : 'o\'chiq'}</button><button data-do="fast">O'yin tezligi: ${set.fast ? 'tez' : 'oddiy'}</button>${user ? `<button data-do="mute">Kunlik eslatma: ${user.mute ? 'o\'chiq' : 'yoqilgan'}</button>` : ''}<button data-do="rules">Qoidalar</button>`; },
+  settings: () => { const m = meta(), lv = M.levelOf(m.xp); return `${head(esc(user?.name || 'Sozlamalar'))}<div class="stats"><div><b>${lv}</b><small>daraja</small></div><div><b>${user?.games ?? 0}</b><small>onlayn o'yin</small></div><div><b>${user?.wins ?? 0}</b><small>g'alaba</small></div><div><b>${m.streak}</b><small>kun ketma-ket</small></div></div><p class="note">Keyingi darajagacha ${M.xpFor(lv + 1) - m.xp} tajriba.</p>${options()}${user ? optRow('Kunlik eslatma', user.mute ? 'o\'chiq' : 'yoqilgan', 'mute') : ''}<button data-do="rules">Qoidalar</button>`; },
   prize: (p) => `${head('Haftalik liga', false)}<div class="won">${e3(p.place <= 3 ? `${['1st', '2nd', '3rd'][p.place - 1]}-place-medal` : 'trophy')}<p>O'tgan hafta <b>${p.place}-o'rin</b>ni oldingiz!</p>${gems(`+${p.gems}`)}</div><button class="gold big" data-do="close">Zo'r!</button>`,
 };
 function drawSheet() { const e = $('#sheet'), y = e.scrollTop; e.innerHTML = SHEETS[sheet.kind](sheet.arg); e.scrollTop = y; if (sheet.kind === 'over' && !sheet.party) { sheet.party = true; party(); } }
@@ -674,10 +783,10 @@ const DO = {
   topTab(k) { topTab = k; home(); }, settings: () => openSheet('settings'), gift: () => openSheet('gift'),
   map(k) { const c = $('.maps'), x = c.children[MAP_KEYS.indexOf(k)]; if (k !== sel) { x.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); pickMap(k); } else if (mapState(k) === 'lock') openSheet('unlock', k); },
   todayMap() { sel = M.mapOfDay(day()); store.set('map', sel); DO.home(); },
-  useMap(k) { if (!mapOpen(k)) return openSheet('unlock', k); if (screen === 'lobby') toRoom('map', k); else { sel = k; store.set('map', k); useMap(k); setup(); } },
+  useMap(k) { if (!mapOpen(k)) return openSheet('unlock', k); if (screen === 'lobby') toRoom('map', k); else { sel = k; store.set('map', k); useMap(k); screen === 'plan' ? planView() : setup(); } },
   async claim() { try { const g = await metaDo('claim'); beep('deal'); haptic('win'); toast(`+${g} gavhar`); if (sheet) closeSheet(); home(); } catch (e) { toast(e.message); } },
   async quest(id) { try { const g = await metaDo('quest', { id }); beep('deal'); haptic('win'); toast(`+${g} gavhar`); home(); } catch (e) { toast(e.message); } },
-  async buy(kind, id) { try { await metaDo('buy', { kind, id }); beep('win'); haptic('win'); toast('Endi bu sizniki!'); if (sheet) closeSheet(); if (kind === 'map') { sel = id; store.set('map', id); useMap(id); } if (screen === 'setup') setup(); else if (screen === 'lobby') toRoom('map', id); else home(); } catch (e) { toast(e.message); } },
+  async buy(kind, id) { try { await metaDo('buy', { kind, id }); beep('win'); haptic('win'); toast('Endi bu sizniki!'); if (sheet) closeSheet(); if (kind === 'map') { sel = id; store.set('map', id); useMap(id); } if (screen === 'setup') setup(); else if (screen === 'plan') planView(); else if (screen === 'lobby') toRoom('map', id); else home(); } catch (e) { toast(e.message); } },
   async wear(kind, id) { try { await metaDo('wear', { kind, id }); home(); } catch (e) { toast(e.message); } },
   async mute() { try { await metaDo('mute', { on: !user.mute }); drawSheet(); } catch (e) { toast(e.message); } },
   quick() { if (!online) return openSheet('offline'); enter('quick', '', 20, playMap()); },
@@ -686,21 +795,41 @@ const DO = {
   add(b) { addSeat(b === '1'); setup(); }, drop(i) { seats.splice(i, 1); setup(); },
   kind(i) { const s = seats[i], auto = BOTS.includes(s.name) || /^\d-o'yinchi$/.test(s.name); s.bot = !s.bot; if (auto) { s.name = ''; s.name = s.bot ? BOTS.find((n) => !seats.some((q) => q.name === n)) : `${+i + 1}-o'yinchi`; } setup(); },
   piece(i) { const s = seats[i], k = (s.piece + 1) % 6, o = seats.find((q) => q.piece === k); if (o) o.piece = s.piece; s.piece = k; setup(); },
-  limit(v) { if (screen === 'lobby') toRoom('limit', +v); else { limit = +v; store.set('limit', limit); setup(); } },
+  limit(v) { if (screen === 'lobby') toRoom('limit', +v); else { limit = +v; store.set('limit', limit); screen === 'plan' ? planView() : setup(); } },
   startLocal() {
     seats.forEach((s, i) => { s.name = s.name.trim() || `${i + 1}-o'yinchi`; });
     const h = seats.filter((s) => !s.bot); if (h.length === 1) store.set('name', h[0].name);
     startLocal(E.newGame(seats, { limit, map: playMap() }), 'hot');
   },
   resume() { const g = store.get('game', null); if (!g) return show('home'); const { mode: m, ...s } = g; startLocal(s, m || 'hot'); },
-  online: () => openSheet(online ? 'join' : 'offline'),
-  create: () => enter('create', '', 30, playMap()),
-  joinCode() { const c = $('#codein').value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(c)) return toast('Kod 5 ta belgi bo\'ladi'); enter('join', c); },
+  online() { if (!online) return openSheet('offline'); if (room) { gen++; room = null; S = null; } plan.mode = 'now'; show('plan'); },
+  when(k) { plan.mode = k; if (sheet) drawSheet(); else planView(); },
+  async create(b) {
+    if (sending || !planOk()) return;
+    const due = planDue(); sending = true;
+    if (due) await askWrite();
+    const ok = await enter('create', '', limit, playMap(), due); sending = false;
+    if (ok) shareRoom();
+  },
+  retry: () => boot(), wake: comeBack, plans: () => openSheet('plans'), openPlan: (c) => enter('join', c), homeOut: () => closeRoom(),
+  allow: () => askWrite().then((y) => { if (screen === 'lobby') lobbyView(); toast(y ? 'Zo\'r, bot eslatib turadi' : 'Ruxsat berilmadi'); }),
+  async joinRoom() {
+    if (sending || !room?.peek) return;
+    const { code, due } = room; sending = true; inviteView();
+    if (due) await askWrite();
+    let v; try { v = await call('room', { op: 'join', code }); } catch (e) { toast(e.message); }
+    sending = false;
+    if (v) { openRoom(v); beep('deal'); haptic('win'); if (due) toast('Yozildingiz! O\'yin oldidan bot eslatadi'); } else if (screen === 'invite') enterCode(code);
+  },
+  lobbyBack() { if (room.due || room.state.players.filter((p) => !p.bot).length < 2) return room.due ? closeRoom() : DO.leaveRoom(); openSheet('leaveAsk'); },
+  retime() { plan.mode = 'own'; const d = new Date(room.due); plan.day = iso(d); plan.time = `${two(d.getHours())}:${two(d.getMinutes())}`; openSheet('retime'); },
+  saveTime() { if (!planOk()) return; const t = planDue(); closeSheet(); toRoom('due', t); }, cancelAsk: () => openSheet('cancelAsk'), leaveAsk: () => openSheet('leaveAsk'),
+  async cancelPlan() { const c = room.code; try { await call('room', { op: 'cancel', code: c }); closeRoom(); toast('O\'yin bekor qilindi'); } catch (e) { toast(e.message); } },
+  joinCode() { const c = $('#codein').value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(c)) return toast('Kod 5 ta belgi bo\'ladi'); enterCode(c); },
   rejoin: () => enter('join', user.room),
   roomBot: () => toRoom('bot'), kick: (i) => toRoom('kick', +i), startRoom: () => toRoom('start'), myPiece: () => openSheet('pieces'), takePiece(i) { closeSheet(); toRoom('piece', +i); },
-  share: () => safe(() => tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(inviteLink())}&text=${encodeURIComponent('Manapoliya o\'ynaymizmi? Xonam tayyor, kel!')}`)),
-  copy: () => navigator.clipboard.writeText(inviteLink()).then(() => toast('Havola nusxalandi')).catch(() => toast(inviteLink())),
-  leaveRoom() { const c = room.code; closeRoom(); call('room', { op: 'leave', code: c }).catch(() => {}); },
+  share: () => shareRoom(),
+  leaveRoom() { const c = room.code, d = room.due; if (d && user) user.plans = user.plans.filter((p) => p.code !== c); const p = call('room', { op: 'leave', code: c }).catch(() => {}); if (d) room.due = 0; closeRoom(); p.then(refreshMe); },
     deed(i) { if (CELLS[i].price) openSheet('deed', +i); else toast({ luck: 'Omad: tasodifiy karta', chest: 'Xazina: tasodifiy karta', tax: `Soliq: ${CELLS[i].amt} tanga`, start: 'Start: har o\'tganda 200 tanga', jail: 'Zindon: shunchaki tushsangiz, mehmonsiz', rest: `${CELLS[i].name}: dam oling, hech narsa to\'lamaysiz`, gojail: 'Bu yerga tushsangiz, zindonga ketasiz' }[CELLS[i].k]); },
   person: (i) => openSheet('person', +i),
   act(t, pos) { if (['accept', 'decline', 'pay'].includes(t)) closeSheet(); haptic('light'); send(pos === undefined ? { t } : t === 'repay' ? { t, to: +pos } : { t, pos: +pos }); },
@@ -739,13 +868,20 @@ document.addEventListener('input', (e) => {
   if (t.id === 'lb') { loanDraft.bank = +t.value; $('#lbv').textContent = t.value; $('#lbn').textContent = bankNote(+t.value); }
   if (t.id === 'la') { loanDraft.amt = +t.value; $('#lav').textContent = t.value; }
   if (t.id === 'codein') t.value = t.value.toUpperCase();
+  if (t.id === 'pday' || t.id === 'ptime') { plan[t.id === 'pday' ? 'day' : 'time'] = t.value; $('#pnote').textContent = planNote(); const b = $('#psave') || $('[data-do=create]'); if (b) b.disabled = !planOk(); }
 });
 document.addEventListener('change', (e) => { if (e.target.id === 'la') drawSheet(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') goBack(); if (e.key === 'Enter' && e.target.id === 'codein') DO.joinCode(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') goBack(); });
+document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'codef') { e.target.querySelector('input').blur(); DO.joinCode(); } });
 
-useMap(sel); show('home');
+useMap(sel);
 const hello = () => { if (user?.prize) { openSheet('prize', user.prize); user.prize = null; } else if (M.canClaim(meta(), day()) && screen === 'home') openSheet('gift'); };
-if (online) {
-  const code = (new URLSearchParams(location.search).get('room') || tg.initDataUnsafe?.start_param || '').toUpperCase();
-  call('me').then((u) => { user = u; if (/^[A-Z0-9]{5}$/.test(code)) enter('join', code); else if (screen === 'home') { home(); hello(); } }).catch((e) => toast(e.message));
-} else setTimeout(hello, 600);
+async function boot() {
+  show('splash');
+  try {
+    setUser(await call('me'));
+    const code = (new URLSearchParams(location.search).get('room') || tg.initDataUnsafe?.start_param || '').toUpperCase();
+    if (/^[A-Z0-9]{5}$/.test(code) && !boot.done) { boot.done = true; await enterCode(code); } else if (screen === 'splash') { show('home'); hello(); }
+  } catch (e) { if (screen === 'splash') splash(e.message === 'Internet uzildi, qayta urinyapman' ? 'Internet uzilib qoldi. Ulanishni tekshirib, qayta urining.' : e.message); }
+}
+if (online) boot(); else { show('home'); setTimeout(hello, 600); }

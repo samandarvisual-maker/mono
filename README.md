@@ -22,6 +22,10 @@ Keyin `main` ga tushgan har bir o'zgarish o'zi yuklanadi.
 | `web/` | Ekran: sahifa, uslub, rasmlar, kod |
 | `test/` | `npm test` qoidalar va serverni sinaydi, `npm run dev` kompyuterda ochadi |
 
+## Belgilangan vaqtli o'yin
+
+Xona `due` vaqtini saqlaydi, yozilganlar `plans` jadvalida. `tasks/soon.js` har daqiqada ishlaydi: 2 daqiqa qolganda eslatadi, vaqti kelganda o'yinni boshlaydi. Havola (`?startapp=KOD`) odamni qo'shmaydi, faqat o'yinni ko'rsatadi. `web/img/inv_*.jpg` guruhga ulashiladigan rasmlar.
+
 ## Rasm va ovozlar
 
 - `web/img`: rasmlar Figma AI (gpt-image-2.5-flare), xarita manzaralari FLUX.2 klein 4B (Apache 2.0) bilan yasalgan.

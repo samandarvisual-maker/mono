@@ -32,4 +32,13 @@ export const rooms = table('rooms', {
   at: integer('at').notNull(), // oxirgi yurish, ms
   deadline: integer('deadline').notNull().default(0), // yurish muddati, ms
   pub: integer('pub').notNull().default(0), // 1: "Tez o'yin", begona odam ham kira oladi
-}, (t) => ({ byAt: index('idx_rooms_at').on(t.at), byPub: index('idx_rooms_pub').on(t.pub, t.at) }));
+  due: integer('due').notNull().default(0), // belgilangan boshlanish vaqti, ms. 0: vaqtsiz
+  told: integer('told').notNull().default(0), // 1: "2 daqiqa qoldi" eslatmasi ketgan
+}, (t) => ({ byAt: index('idx_rooms_at').on(t.at), byPub: index('idx_rooms_pub').on(t.pub, t.at), byDue: index('idx_rooms_due').on(t.due) }));
+
+// Belgilangan o'yinga yozilganlar: "mening o'yinlarim" ro'yxati uchun
+export const plans = table('plans', {
+  id: text('id').primaryKey(), // xona:odam
+  code: text('code').notNull(),
+  uid: integer('uid').notNull(),
+}, (t) => ({ byUid: index('idx_plans_uid').on(t.uid), byCode: index('idx_plans_code').on(t.code) }));
