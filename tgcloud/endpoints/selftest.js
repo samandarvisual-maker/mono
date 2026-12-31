@@ -43,5 +43,6 @@ export default async function (_input, ctx) {
     if (plan) { await db.run(sql`DELETE FROM rooms WHERE code = ${plan}`); await db.run(sql`DELETE FROM plans WHERE code = ${plan}`); }
     if (code) await db.run(sql`DELETE FROM rooms WHERE code = ${code}`);
   }
-  return { ok: true, moves, share, birBosishda: (await botInfo()).main, app: await kv.get('app_url'), rooms: (await db.get(sql`SELECT count(*) AS c FROM rooms`)).c };
+  const last = await cache.get('soon_at');
+  return { ok: true, moves, share, jadval: last ? `${Math.round((Date.now() - last) / 1000)} soniya oldin ishladi` : 'hali ishlamagan', birBosishda: (await botInfo()).main, app: await kv.get('app_url'), rooms: (await db.get(sql`SELECT count(*) AS c FROM rooms`)).c };
 }
