@@ -75,7 +75,7 @@ await room({ op: 'join', code }, B); assert.equal((await poll({ code, v: -1 }, B
   let held = 0;
   for (let k = 0; k < 900 && !held; k++) {
     clock += 2000; let w = await poll({ code: cc, v: -1 }, C); if (w.status !== 'play') break;
-    const look = async () => { const l = w.state.log; if (l.slice(-4).some((e, q, z) => e.t === 'event' && z.slice(q + 1).every((x) => ['turn', 'pay', 'debt'].includes(x.t)))) { const rr = await R.load(cc); assert(rr.at >= clock + 10000 && w.left > 60000, 'voqea kutilmadi'); held = 1; } };
+    const look = async () => { const l = w.state.log; if (l.slice(-4).some((e, q, z) => e.t === 'event' && z.slice(q + 1).every((x) => ['turn', 'pay', 'debt'].includes(x.t)))) { const rr = await R.load(cc); assert(rr.at >= clock + 10000 && w.left > 35000, 'voqea kutilmadi'); held = 1; } };
     await look(); if (held) break;
     const i = actor(w.state); if (i === w.me) { w = await act({ code: cc, a: botMove(w.state, i) }, C); if (w.status === 'play') await look(); }
   }
@@ -150,6 +150,20 @@ assert(sent.at(-1)[1].text.includes('tugagan'));
   const lo = await room({ op: 'create', x: 20 }, K); await room({ op: 'join', code: lo.code }, I); await poll({ code: lo.code }, K); assert.equal((await poll({ code: lo.code }, I)).host, false); clock += 200000; assert.equal((await poll({ code: lo.code }, I)).host, true);
   const nw = await room({ op: 'create', x: 20 }, I); await room({ op: 'leave', code: lo.code }, I); assert.equal((await me({}, I)).room, nw.code); await room({ op: 'leave', code: nw.code }, I); await room({ op: 'leave', code: lo.code }, K);
   await message({ chat: { id: 5, type: 'private' }, from: {}, text: '/start r_ZZZZZ' }); assert(sent.at(-1)[1].text.includes('tugagan'));
+}
+// yurishga vaqt: odatda 30 soniya, egasi o'zgartiradi yoki o'chiradi
+{
+  const G = U(81, 'Vali'), H = U(82, 'Soli'); await me({}, G); await me({}, H);
+  const start = async (turn) => { const c = (await room({ op: 'create', x: 20, turn }, G)).code; await room({ op: 'join', code: c }, H); return c; };
+  const run = async (c) => { await room({ op: 'start', code: c }, G); return R.load(c); };
+  const done = async (c) => { await room({ op: 'leave', code: c }, G); await room({ op: 'leave', code: c }, H); };
+  let c = await start(), r = await run(c); assert.equal(r.state.opts.turn, 30); assert.equal(r.deadline, r.at + 33000);
+  clock += 32000; assert.equal((await poll({ code: c, v: -1 }, G)).v, r.v); clock += 2000; assert((await poll({ code: c, v: -1 }, G)).v > r.v); await done(c);
+  c = await start(15); await fails(room({ op: 'turn', code: c, x: 60 }, H), /egasi/); assert.equal((await room({ op: 'turn', code: c, x: 60 }, G)).state.turn, 60); assert.equal((await room({ op: 'turn', code: c, x: 7 }, G)).state.turn, 30); await room({ op: 'turn', code: c, x: 120 }, G); r = await run(c); assert.equal(r.deadline, r.at + 123000); await done(c);
+  // o'chirilgan: ilovada turgan odam shoshilmaydi, chiqib ketganning o'rniga bot o'tiradi
+  c = await start(0); r = await run(c); assert.equal(r.deadline, 0); const i = r.state.cur, me1 = r.state.players[i].id === 81 ? G : H, other = me1 === G ? H : G;
+  for (let k = 0; k < 30; k++) { clock += 20000; await poll({ code: c, v: -1 }, me1); await poll({ code: c, v: -1 }, other); } assert.equal((await R.load(c)).v, r.v, 'vaqtsiz o\'yin o\'zi yurib ketdi');
+  clock += 30000; await poll({ code: c, v: -1 }, other); r = await R.load(c); assert(r.state.players[i].away); await done(c);
 }
 // yangi hafta: o'tgan hafta mukofoti bir marta
 {

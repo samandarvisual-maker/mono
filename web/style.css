@@ -207,3 +207,4 @@ body:not([data-map=uz]) .logo{font-size:7cqw}
 .page{grid-auto-rows:max-content}.rh>div{background:linear-gradient(#0000,#0009 34%,#000d)}.rh p{text-shadow:0 1px 4px #000}
 @media(max-height:700px){.rh{min-height:190px}.rh>div{padding-top:34px}.rh h1{font-size:44px}}
 .people button{grid-template-columns:27px 1fr;column-gap:4px;padding:4px 3px 4px 4px}.people .fc{width:27px}
+.people em.sec{position:absolute;left:3px;top:50%;width:29px;height:29px;margin-top:-15px;display:grid;place-items:center;border-radius:50%;background:#c8203a;color:#fff;font:800 15px/1 "Sofia Sans",sans-serif;box-shadow:0 0 0 2px #fff}

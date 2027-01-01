@@ -10,7 +10,14 @@ import { newGame, act, actor, botMove, autoMove, upgrade, GameError } from './en
 
 export const MAX = 6;
 const QUICK_MS = 25000, QUICK_N = 4, BOT_MS = 1900, EVENT_MS = 17000, SEEN_S = 25;
-const LIMIT_MS = { auction: 20000, trade: 60000, turn: 60000 };
+// Yurishga vaqt (soniya), xona egasi tanlaydi. 0: cheklovsiz. Unda faqat ilovadan chiqib ketgan odam o'rniga bot o'tiradi
+const TURNS = [0, 15, 30, 60, 120], TURN = 30, GRACE_MS = 3000, GONE_MS = 180000;
+const turnOf = (x) => (TURNS.includes(x) ? x : TURN);
+function turnMs(s) {
+  const t = (s.opts.turn ?? 60) * 1000; // ?? 60: sozlama qo'shilmasidan oldin boshlangan o'yinlar
+  if (!t) return 0;
+  return (s.phase === 'auction' && !s.trade ? Math.min(t, 20000) : s.trade ? Math.max(t, 30000) : t) + GRACE_MS; // zar va yurish animatsiyasiga ham joy
+}
 const LIMITS = [0, 20, 30, 50];
 const BOTS = ['Zokir bot', 'Malika bot', 'Hoji bot', 'Nodira bot', 'Usta bot', 'Laylo bot'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -60,21 +67,22 @@ async function change(code, fn) {
 function stamp(r, now = Date.now()) {
   const s = r.state;
   r.at = now;
-  r.deadline = now + (s.trade ? LIMIT_MS.trade : LIMIT_MS[s.phase] || LIMIT_MS.turn);
-  if (s.hold) { s.hold = 0; r.at += EVENT_MS; r.deadline += EVENT_MS; } // voqea kartasi ko'rilguncha hamma kutadi
+  const ms = turnMs(s), hold = s.hold ? EVENT_MS : 0;
+  r.deadline = ms && now + ms + hold;
+  if (hold) { s.hold = 0; r.at += hold; } // voqea kartasi ko'rilguncha hamma kutadi
   if (s.phase === 'over') r.status = 'over';
 }
 // Bot yoki vaqti tugagan odam o'rniga bitta yurish
-function tick(r, now) {
+function tick(r, now, gone) {
   if (r.status !== 'play') return false;
   const s = r.state, i = actor(s), p = s.players[i];
   if (p.bot || p.away) {
     if (now - r.at < BOT_MS) return false;
     act(s, i, p.bot ? botMove(s, i) : autoMove(s, i));
   } else {
-    if (now < r.deadline) return false;
+    if (r.deadline ? now < r.deadline : !gone || now - r.at < GONE_MS) return false;
     act(s, i, autoMove(s, i));
-    p.miss = (p.miss || 0) + 1;
+    p.miss = r.deadline ? (p.miss || 0) + 1 : 2;
     if (p.miss >= 2) p.away = true;
   }
   stamp(r, now);
@@ -123,13 +131,13 @@ function checkDue(due) {
 }
 const plan = (code, uid) => db.run(sql`INSERT INTO plans (id, code, uid) VALUES (${`${code}:${uid}`}, ${code}, ${uid}) ON CONFLICT (id) DO NOTHING`);
 const dropPlans = (code) => db.run(sql`DELETE FROM plans WHERE code = ${code}`);
-export async function create(u, limit, map, pub = 0, when = 0) {
+export async function create(u, limit, map, pub = 0, when = 0, turn = TURN) {
   const due = checkDue(when);
   if (due) {
     const { c } = await db.get(sql`SELECT count(*) AS c FROM rooms WHERE host = ${u.id} AND due > 0 AND status = 'lobby'`);
     if (c >= PLANS) refuse(`Birdaniga ${PLANS} ta o'yin belgilash mumkin. Avval bittasini bekor qiling`, 'MANY');
   } else await quitOld(u, '');
-  const state = { limit: LIMITS.includes(limit) ? limit : 30, map: await mapFor(u, map), players: [await seat(u, [])], ...(pub && { start: Date.now() + QUICK_MS }) };
+  const state = { limit: LIMITS.includes(limit) ? limit : 30, turn: turnOf(turn), map: await mapFor(u, map), players: [await seat(u, [])], ...(pub && { start: Date.now() + QUICK_MS }) };
   for (let k = 0; k < 6; k++) {
     const code = Array.from({ length: 5 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
     const res = await db.run(sql`INSERT INTO rooms (code, host, state, at, pub, due) VALUES (${code}, ${u.id}, ${JSON.stringify(state)}, ${Date.now()}, ${pub}, ${due}) ON CONFLICT (code) DO NOTHING`);
@@ -253,6 +261,7 @@ function begin(r) {
   const s = r.state, l = s.players;
   for (let k = l.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [l[k], l[j]] = [l[j], l[k]]; }
   r.state = newGame(l, { limit: s.limit, map: s.map });
+  r.state.opts.turn = turnOf(s.turn);
   r.status = 'play'; r.pub = 0; r.due = 0;
   stamp(r);
 }
@@ -284,7 +293,7 @@ export const again = (u, code) => change(code, (r) => {
   if (r.status !== 'over') refuse('O\'yin hali tugamagan');
   const l = s.players.filter((p) => p.bot || !p.gone).map((p) => ({ id: p.id, name: p.name, photo: p.photo, bot: p.bot, piece: p.piece, frame: p.frame, lv: p.lv }));
   if (!l.some((p) => p.id === u.id)) refuse('Siz bu xonadan chiqqansiz');
-  r.state = { limit: s.opts.limit, map: s.opts.map, players: l };
+  r.state = { limit: s.opts.limit, turn: turnOf(s.opts.turn), map: s.opts.map, players: l };
   r.status = 'lobby'; r.at = Date.now(); r.deadline = 0; r.due = 0;
   if (!l.some((p) => p.id === r.host)) r.host = u.id;
 });
@@ -321,6 +330,8 @@ async function order(r, u, op, x) {
     r.due = checkDue(x);
   } else if (op === 'limit') {
     s.limit = LIMITS.includes(x) ? x : 30;
+  } else if (op === 'turn') {
+    s.turn = turnOf(x);
   } else if (op === 'map') {
     s.map = await mapFor(u, x);
   } else if (op === 'start') {
@@ -350,7 +361,8 @@ export async function poll(u, code) {
     });
   }
   const now = Date.now(), i = r.status === 'play' ? actor(r.state) : -1, p = r.state.players[i];
-  if (p && (p.bot || p.away ? now - r.at >= BOT_MS : now >= r.deadline)) r = await change(code, (x) => tick(x, Date.now()));
+  const gone = !!p && !p.bot && !p.away && !r.deadline && now - r.at >= GONE_MS && !await cache.get(`seen:${code}:${p.id}`);
+  if (p && (p.bot || p.away ? now - r.at >= BOT_MS : r.deadline ? now >= r.deadline : gone)) r = await change(code, (x) => tick(x, Date.now(), gone && x.v === r.v));
   return r;
 }
 export async function play(u, code, a) {

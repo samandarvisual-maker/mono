@@ -246,6 +246,10 @@ let limit = store.get('limit', 30);
 const freePiece = () => TINTS.findIndex((_, k) => !seats.some((s) => s.piece === k));
 function addSeat(bot, name) { seats.push({ bot, name: name || (bot ? BOTS.find((n) => !seats.some((s) => s.name === n)) : `${seats.filter((s) => !s.bot).length + 1}-o'yinchi`), piece: freePiece() }); }
 function limits(cur) { return `<div class="box"><h3>O'yin uzunligi</h3><div class="chips">${LIMITS.map(([v, t]) => `<button class="${v === cur ? 'on' : ''}" data-do="limit:${v}">${t}</button>`).join('')}</div><p class="note">${cur ? 'Aylana tugaganda eng boy odam yutadi.' : 'Bitta odam qolguncha davom etadi.'}</p></div>`; }
+let turnT = store.get('turn', 30);
+const TURN_T = [[15, '15 soniya'], [30, '30 soniya'], [60, '1 daqiqa'], [120, '2 daqiqa'], [0, 'O\'chirilgan']];
+const turnText = (t) => (t ? `Yurishga ${t < 60 ? `${t} soniya` : `${t / 60} daqiqa`}` : 'Yurishga vaqt cheklanmagan');
+const turns = (cur) => `<div class="box"><h3>Yurishga vaqt</h3><div class="chips wch">${TURN_T.map(([v, t]) => `<button class="${v === cur ? 'on' : ''}" data-do="turnTime:${v}">${t}</button>`).join('')}</div><p class="note">${cur ? 'Ulgurmagan odam o\'rniga o\'yin o\'zi yuradi.' : 'Hamma bemalol o\'ylaydi. Ilovadan chiqib ketgan odam o\'rniga 3 daqiqadan keyin bot yuradi.'}</p></div>`;
 const mapRow = (cur, can = true) => `<div class="box"><h3>Xarita</h3><div class="mrowx">${MAP_KEYS.filter((k) => can || k === cur).map((k) => `<button class="${k === cur ? 'on' : ''}" data-do="useMap:${k}" ${can ? '' : 'disabled style="opacity:1"'}><img src="${sceneOf(k)}" alt=""><b>${esc(MAPS[k].name)}</b>${mapOpen(k) ? '' : e3('locked', 'lk')}</button>`).join('')}</div></div>`;
 function setup() {
   $('#screen').innerHTML = `<div class="page"><div class="bar"><button data-do="home" aria-label="Orqaga">‹</button><h2>Yangi o'yin</h2></div>${mapRow(playMap())}
@@ -272,18 +276,19 @@ function planDue() { // 0: hozir, NaN: noto'g'ri
   if (plan.mode === 'now') return 0;
   if (plan.mode === 'eve') return evening();
   if (plan.mode === 'own') return new Date(`${plan.day}T${plan.time}`).getTime();
-  return up5(Date.now() + plan.mode * 6e4);
+  const t = Date.now() + plan.mode * 6e4;
+  return plan.mode < 30 ? Math.ceil(t / 6e4) * 6e4 : up5(t); // qisqa vaqt daqiqagacha, uzuni 5 daqiqagacha yaxlitlanadi
 }
 function planNote() {
   const t = planDue();
   if (!t) return t === 0 ? 'Do\'stlar yig\'ilgach, o\'zingiz boshlaysiz.' : 'Kun va soatni tanlang.';
-  if (t - Date.now() < 18e4) return 'Bu vaqt o\'tib ketgan yoki juda yaqin. Keyinroq vaqt tanlang.';
+  if (t - Date.now() < 18e4) return 'Bu vaqt juda yaqin yoki o\'tib ketgan. Eng kami: 3 daqiqadan keyin.';
   if (t - Date.now() > 14 * 864e5) return 'Ko\'pi bilan 14 kun oldin belgilash mumkin.';
   const w = whenOf(t); return `${w.date}, soat ${w.time}. Bot 2 daqiqa qolganda hammaga eslatadi.`;
 }
 const planOk = () => { const t = planDue(); return t === 0 || (t - Date.now() >= 18e4 && t - Date.now() <= 14 * 864e5); };
 function whenBox(now = true) {
-  const o = [...(now ? [['now', 'Hozir']] : []), ['30', '30 daqiqadan keyin'], ['60', '1 soatdan keyin'], ['eve', `${whenOf(evening()).short}`], ['own', 'Kun va soat tanlash']], d = new Date();
+  const o = [...(now ? [['now', 'Hozir']] : []), ['3', '3 daqiqada'], ['10', '10 daqiqada'], ['30', '30 daqiqada'], ['60', '1 soatda'], ['eve', `${whenOf(evening()).short}`], ['own', 'Kun va soat tanlash']], d = new Date();
   if (!plan.day) plan.day = iso(new Date(d.getTime() + 864e5));
   return `<div class="chips wch">${o.map(([k, t]) => `<button class="${plan.mode === k ? 'on' : ''}" data-do="when:${k}">${t}</button>`).join('')}</div>
   ${plan.mode === 'own' ? `<div class="dt"><label>Kun<input type="date" id="pday" value="${plan.day}" min="${iso(d)}" max="${iso(new Date(d.getTime() + 14 * 864e5))}"></label><label>Soat<input type="time" id="ptime" value="${plan.time}"></label></div>` : ''}<p class="note" id="pnote">${planNote()}</p>`;
@@ -297,7 +302,7 @@ function planView() {
   const top = $('.page')?.scrollTop || 0;
   $('#screen').innerHTML = `<div class="room">${wall(playMap())}<div class="page"><div class="bar"><button data-do="home" aria-label="Orqaga">‹</button><h2>Do'stlar bilan</h2></div>
   <form class="box codebox" id="codef"><label for="codein"><b>Kod berishganmi?</b></label><input id="codein" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="ABCDE"><button class="gold">Ko'rish</button></form>
-  <div class="box"><h3>O'yin qachon?</h3>${whenBox()}</div>${mapRow(playMap())}${limits(limit)}</div>
+  <div class="box"><h3>O'yin qachon?</h3>${whenBox()}</div>${turns(turnT)}${mapRow(playMap())}${limits(limit)}</div>
   <div class="cta"><button class="go big" data-do="create" ${planOk() ? '' : 'disabled'}>Yaratish va ulashish</button></div></div>`;
   $('.page').scrollTop = top;
 }
@@ -312,7 +317,7 @@ const askWrite = () => new Promise((ok) => {
   try { tg.requestWriteAccess(end); } catch { end(false); }
   setTimeout(() => ok(false), 20000);
 });
-const roomHero = (r, text) => { const s = r.state, w = r.due ? whenOf(r.due) : null; return `<section class="rh"><img src="${sceneOf(s.map || 'uz')}" alt=""><div><p>${text}</p>${w ? `<h1>${w.time}</h1><h3>${w.date}</h3><span class="cd">Boshlanishiga <b data-left="${endAt}">${leftText(endAt - Date.now())}</b></span>` : `<h1 class="nm">${esc(MAPS[s.map || 'uz'].name)}</h1>`}<div class="facts">${w ? `<span>${esc(MAPS[s.map || 'uz'].name)}</span>` : ''}<span>${s.limit ? `${s.limit} aylana` : 'Oxirigacha'}</span><span>Kod: <b>${r.code}</b></span></div></div></section>`; };
+const roomHero = (r, text) => { const s = r.state, w = r.due ? whenOf(r.due) : null; return `<section class="rh"><img src="${sceneOf(s.map || 'uz')}" alt=""><div><p>${text}</p>${w ? `<h1>${w.time}</h1><h3>${w.date}</h3><span class="cd">Boshlanishiga <b data-left="${endAt}">${leftText(endAt - Date.now())}</b></span>` : `<h1 class="nm">${esc(MAPS[s.map || 'uz'].name)}</h1>`}<div class="facts">${w ? `<span>${esc(MAPS[s.map || 'uz'].name)}</span>` : ''}<span>${s.limit ? `${s.limit} aylana` : 'Oxirigacha'}</span><span>${turnText(s.turn ?? 30)}</span><span>Kod: <b>${r.code}</b></span></div></div></section>`; };
 const roomFaces = (r, live) => { const l = r.state.players, kick = live && r.host; return `<div class="box"><h3>O'yinchilar: ${l.length} / 6</h3><div class="party">${l.map((p, i) => `<div class="pf">${i === r.me && live ? `<button class="pb" data-do="myPiece" aria-label="Rangimni almashtirish">${portrait(p)}<em></em></button>` : `<span class="pb">${portrait(p)}</span>`}${kick && i !== r.me ? `<button class="kx" data-do="kick:${p.piece}" aria-label="${esc(p.name)}ni chiqarish">×</button>` : ''}<b>${i === r.me ? 'Siz' : esc(p.name)}</b><small>${p.host ? 'xona egasi' : p.bot ? 'bot' : p.lv ? `${p.lv}-daraja` : ''}</small></div>`).join('')}${live ? Array.from({ length: 6 - l.length }, () => '<button class="pf free" data-do="share"><span class="pb">+</span><b>Chaqirish</b></button>').join('') : ''}</div>${kick && l.length < 6 ? '<button data-do="roomBot">Bot qo\'shish</button>' : ''}</div>`; };
 function inviteView() { // havoladan kelgan odam: avval ko'radi, keyin o'zi qo'shiladi
   const r = room, l = r.state.players, h = l.find((p) => p.host) || l[0], full = l.length >= 6 && !l.some((p) => p.bot), open = r.status === 'lobby', top = $('.page')?.scrollTop || 0;
@@ -337,7 +342,7 @@ function lobbyView() {
   ${roomHero(room, room.due ? 'O\'yin vaqti' : 'Do\'stlar yig\'ilyapti')}
   <button class="gold big shr" data-do="share">${e3('busts-in-silhouette')}Guruhga ulashish</button>
   ${room.due && !pmOk() ? '<button class="box warn" data-do="allow"><b>Bot sizga eslata olmaydi.</b> Ruxsat berish uchun bosing.</button>' : ''}${roomFaces(room, true)}
-  ${host ? `${room.due ? '<div class="box duo2"><button data-do="retime">Vaqtni o\'zgartirish</button><button data-do="cancelAsk">Bekor qilish</button></div>' : ''}${mapRow(s.map || 'uz')}${limits(s.limit)}` : room.due ? '<button class="ghost" data-do="leaveAsk">O\'yindan chiqish</button>' : ''}</div>
+  ${host ? `${room.due ? '<div class="box duo2"><button data-do="retime">Vaqtni o\'zgartirish</button><button data-do="cancelAsk">Bekor qilish</button></div>' : ''}${turns(s.turn ?? 30)}${mapRow(s.map || 'uz')}${limits(s.limit)}` : room.due ? '<button class="ghost" data-do="leaveAsk">O\'yindan chiqish</button>' : ''}</div>
   <div class="cta">${host ? `<button class="go big" data-do="startRoom" ${n < 2 ? 'disabled' : ''}>${n < 2 ? (room.due ? 'Do\'stlaringizni chaqiring' : 'Do\'st kutilyapti') : room.due ? 'Vaqtini kutmay boshlash' : 'Boshlash'}</button>` : `<p>${room.due ? 'Vaqti kelganda o\'zi boshlanadi. Bemalol chiqib turing, bot eslatadi.' : 'Xona egasi boshlashini kutyapmiz. Oynani yopmang.'}</p>`}</div></div>`;
   $('.page').scrollTop = top; if ($('.mrowx')) $('.mrowx').scrollLeft = x;
 }
@@ -618,11 +623,15 @@ async function loop() {
   }
   looping = false;
 }
-setInterval(() => { // vaqt chizig'i
+let warned = 0;
+setInterval(() => { // vaqt chizig'i, oxirgi 10 soniyada raqam
   if (screen !== 'game' || mode !== 'online' || room?.status !== 'play') return;
-  const n = actorIdx(), left = endAt - Date.now();
+  const n = S?.opts.turn === 0 ? -1 : actorIdx(), left = endAt - Date.now(), sec = Math.ceil(left / 1000), hot = left > 0 && sec <= 10;
+  if (hot && sec <= 5 && n === room.me && sec !== warned) { warned = sec; haptic('light'); beep('tap'); }
   [...$('#people').children].forEach((b, i) => {
     let bar = b.querySelector('i');
+    let num = b.querySelector('em.sec');
+    if (i !== n || !hot) num?.remove(); else { if (!num) { num = document.createElement('em'); num.className = 'sec'; b.append(num); } num.textContent = sec; }
     if (i !== n) { bar?.remove(); return; }
     if (!bar) { bar = document.createElement('i'); b.append(bar); }
     bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / span))})`;
@@ -647,10 +656,10 @@ async function toRoom(op, x) {
   try { take(await call('room', { op, code: room.code, x })); } catch (e) { toast(e.message); }
   sending = false;
 }
-async function enter(op, code, x, map, due) {
+async function enter(op, code, x, map, due, turn) {
   try {
     if (!user) setUser(await call('me'));
-    openRoom(await call('room', { op, code, x, map, due }));
+    openRoom(await call('room', { op, code, x, map, due, turn }));
     return true;
   } catch (e) { if (user && op === 'join') user.room = user.room === code ? '' : user.room; if (['splash', 'home'].includes(screen) || op === 'join') show('home'); toast(e.message); return false; }
 }
@@ -795,6 +804,7 @@ const DO = {
   add(b) { addSeat(b === '1'); setup(); }, drop(i) { seats.splice(i, 1); setup(); },
   kind(i) { const s = seats[i], auto = BOTS.includes(s.name) || /^\d-o'yinchi$/.test(s.name); s.bot = !s.bot; if (auto) { s.name = ''; s.name = s.bot ? BOTS.find((n) => !seats.some((q) => q.name === n)) : `${+i + 1}-o'yinchi`; } setup(); },
   piece(i) { const s = seats[i], k = (s.piece + 1) % 6, o = seats.find((q) => q.piece === k); if (o) o.piece = s.piece; s.piece = k; setup(); },
+  turnTime(v) { if (screen === 'lobby') toRoom('turn', +v); else { turnT = +v; store.set('turn', turnT); planView(); } },
   limit(v) { if (screen === 'lobby') toRoom('limit', +v); else { limit = +v; store.set('limit', limit); screen === 'plan' ? planView() : setup(); } },
   startLocal() {
     seats.forEach((s, i) => { s.name = s.name.trim() || `${i + 1}-o'yinchi`; });
@@ -808,7 +818,7 @@ const DO = {
     if (sending || !planOk()) return;
     const due = planDue(); sending = true;
     if (due) await askWrite();
-    const ok = await enter('create', '', limit, playMap(), due); sending = false;
+    const ok = await enter('create', '', limit, playMap(), due, turnT); sending = false;
     if (ok) shareRoom();
   },
   retry: () => boot(), wake: comeBack, plans: () => openSheet('plans'), openPlan: (c) => enter('join', c), homeOut: () => closeRoom(),
